@@ -12,6 +12,8 @@ import { createAuditLog } from "../../audit_controllers/audit.controllers.js";
 import { archiveData } from "../../deleteArchieve_controller/deleteArchieve.controller.js";
 import { REDIS_KEYS } from "../../../../constants/constant.js";
 import redisClient from "../../../../config/redisConfig.js";
+import SectionModel from "../../../../models/New_Model/SchoolModel/section.model.js";
+import ExcelJS from 'exceljs';
 
 // ============================
 // GET CLASSES
@@ -230,5 +232,139 @@ export const deleteClass = async (req: RoleBasedRequest, res: Response) => {
     } catch (error: any) {
         console.error(error);
         return res.status(500).json({ ok: false, message: "Internal server error" });
+    }
+};
+
+
+
+
+// ============================
+// EXPORT CLASSES & SECTIONS
+// ============================
+export const exportClassesAndSections = async (req: RoleBasedRequest, res: Response) => {
+    try {
+        const { schoolId } = req.params; // matches route "/export/:id"
+
+        if (!schoolId || !mongoose.Types.ObjectId.isValid(schoolId)) {
+            return res.status(400).json({ ok: false, message: "Valid schoolId is required" });
+        }
+
+        const schoolObjectId = new mongoose.Types.ObjectId(schoolId);
+
+        // 1. Fetch all classes sorted by order, then name
+        const classes = await ClassModel.find({ schoolId: schoolObjectId })
+            .sort({ order: 1, name: 1 })
+            .lean();
+
+        if (!classes || classes.length === 0) {
+            return res.status(404).json({ ok: false, message: "No classes found to export for this school" });
+        }
+
+        const classIds = classes.map((c) => c._id);
+
+        // 2. Fetch all sections belonging to these classes
+        const sections = await SectionModel.find({
+            schoolId: schoolObjectId,
+            classId: { $in: classIds }
+        })
+            .sort({ name: 1 })
+            .lean();
+
+        // 3. Group sections under their respective classId
+        const sectionMap = new Map<string, typeof sections>();
+        for (const section of sections) {
+            const cIdStr = section.classId?.toString();
+            if (!cIdStr) continue;
+            if (!sectionMap.has(cIdStr)) {
+                sectionMap.set(cIdStr, []);
+            }
+            sectionMap.get(cIdStr)!.push(section);
+        }
+
+        // 4. Build Excel Workbook
+        const workbook = new ExcelJS.Workbook();
+        workbook.creator = "School Management System";
+        workbook.created = new Date();
+
+        const worksheet = workbook.addWorksheet("Classes & Sections");
+
+        // Define columns including all target fields
+        worksheet.columns = [
+            { header: "Class Name", key: "className", width: 22 },
+            { header: "Order", key: "order", width: 12 },
+            { header: "Has Sections", key: "hasSections", width: 15 },
+            { header: "Section Name", key: "sectionName", width: 18 },
+            { header: "Room Number", key: "roomNumber", width: 16 },
+            { header: "Capacity", key: "capacity", width: 14 }
+        ];
+
+        // Style Header Row
+        const headerRow = worksheet.getRow(1);
+        headerRow.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 11 };
+        headerRow.fill = {
+            type: "pattern",
+            pattern: "solid",
+            fgColor: { argb: "FF1E3A8A" }
+        };
+        headerRow.alignment = { vertical: "middle", horizontal: "center" };
+        headerRow.height = 28;
+
+        // 5. Populate Rows
+        for (const cls of classes) {
+            const classSections = sectionMap.get(cls._id.toString()) || [];
+
+            if (cls.hasSections && classSections.length > 0) {
+                // One row per section with full class & section details
+                for (const sec of classSections) {
+                    worksheet.addRow({
+                        className: cls.name,
+                        order: cls.order !== undefined && cls.order !== null ? Number(cls.order) : 0,
+                        hasSections: "YES",
+                        sectionName: sec.name || "",
+                        roomNumber: sec.roomNumber || "",
+                        capacity: sec.capacity !== null && sec.capacity !== undefined ? Number(sec.capacity) : ""
+                    });
+                }
+            } else {
+                // Standalone class (no sections or empty sections list)
+                worksheet.addRow({
+                    className: cls.name,
+                    order: cls.order !== undefined && cls.order !== null ? Number(cls.order) : 0,
+                    hasSections: cls.hasSections ? "YES" : "NO",
+                    sectionName: "",
+                    roomNumber: "",
+                    capacity: ""
+                });
+            }
+        }
+
+        // 6. Cell Alignment & Formatting
+        worksheet.eachRow((row, rowNumber) => {
+            if (rowNumber !== 1) {
+                row.height = 20;
+                row.alignment = { vertical: "middle", horizontal: "left" };
+                row.getCell("order").alignment = { vertical: "middle", horizontal: "center" };
+                row.getCell("hasSections").alignment = { vertical: "middle", horizontal: "center" };
+                row.getCell("capacity").alignment = { vertical: "middle", horizontal: "center" };
+            }
+        });
+
+        // 7. Stream file download to client
+        const fileName = `Classes_and_Sections_${Date.now()}.xlsx`;
+        res.setHeader(
+            "Content-Type",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        );
+        res.setHeader("Content-Disposition", `attachment; filename="${fileName}"`);
+
+        await workbook.xlsx.write(res);
+        return res.end();
+    } catch (error: any) {
+        console.error("Export Classes & Sections Error:", error);
+        return res.status(500).json({
+            ok: false,
+            error: error?.message,
+            message: "Internal server error during Excel export"
+        });
     }
 };

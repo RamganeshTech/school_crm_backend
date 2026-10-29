@@ -3,7 +3,8 @@ import {
     createClass,
     getClasses,
     updateClass,
-    deleteClass
+    deleteClass,
+    exportClassesAndSections
 } from "../../../../controllers/New_Controllers/school_controllers/class_controllers/class.controllers.js";
 import { multiRoleAuth } from "../../../../middleware/multiRoleRequest.js";
 
@@ -35,6 +36,14 @@ classRoutes.delete(
     "/delete/:id",
     multiRoleAuth("correspondent", "administrator","teacher", "principal"),
     deleteClass
+);
+
+
+
+classRoutes.put(
+    "/export/:schoolId",
+    multiRoleAuth("correspondent", "administrator","teacher", "principal", "accountant"),
+    exportClassesAndSections
 );
 
 export default classRoutes;
