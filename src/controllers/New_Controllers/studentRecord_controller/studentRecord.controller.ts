@@ -22,7 +22,7 @@ import BusRouteModel from "../../../models/New_Model/transport_model/busRoute.mo
 // import { createAuditLog } from "../audit_controllers/audit.controllers.js";
 
 import ExcelJS from "exceljs";
-import type { Type } from 'aws-sdk/clients/cloudformation.js';
+import { ALLOWED_MODULE_VALUES } from '../../../constants/constant.js';
 
 
 
@@ -4145,5 +4145,86 @@ export const syncUnlockedModules = async (req: RoleBasedRequest, res: Response) 
         return res.status(200).json({ ok: true, data: { unlockedModules: record.unlockedModules } });
     } catch (error: any) {
         return res.status(500).json({ ok: false, message: error.message });
+    }
+};
+
+
+// =========================================================
+// MANUAL ACTIVATION BY ACCOUNTANT (V1)
+// =========================================================
+const MANUAL_UNLOCKABLE_MODULES = Array.from(ALLOWED_MODULE_VALUES);
+// ['marks','homework','club','announcement','attendance','timetable']
+
+export const manualActivateModulesV1 = async (req: RoleBasedRequest, res: Response) => {
+    try {
+        const { studentId, academicYear, modules } = req.body;
+
+        if (!studentId) {
+            return res.status(400).json({ ok: false, message: 'studentId is required.' });
+        }
+        if (!academicYear) {
+            return res.status(400).json({ ok: false, message: 'academicYear is required.' });
+        }
+        if (!Array.isArray(modules) || modules.length === 0) {
+            return res.status(400).json({ ok: false, message: 'At least one module is required.' });
+        }
+
+        // --- Validate requested modules against the whitelist ---
+        const invalid = modules.filter((m: string) => !ALLOWED_MODULE_VALUES.has(m));
+        if (invalid.length > 0) {
+            return res.status(400).json({
+                ok: false,
+                message: `Invalid module(s): ${invalid.join(', ')}. Allowed: ${MANUAL_UNLOCKABLE_MODULES.join(', ')}`
+            });
+        }
+
+        const schoolId = req.user?.schoolId;
+        if (!schoolId) {
+            return res.status(401).json({ ok: false, message: 'School context missing for this user.' });
+        }
+
+        // --- Resolve student + record (tenant-scoped) ---
+        const student = await StudentNewModel.findOne({ _id: studentId, schoolId });
+        if (!student) {
+            return res.status(404).json({ ok: false, message: 'No matching student found for this school.' });
+        }
+
+        const record = await StudentRecordModel.findOne({ studentId: student._id, schoolId, academicYear });
+        if (!record) {
+            return res.status(404).json({
+                ok: false,
+                message: `No enrollment record found for ${student.studentName} in ${academicYear}.`
+            });
+        }
+
+        // --- Union merge — never shrinks access ---
+        const existingModules: string[] = (record as any).unlockedModules ?? [];
+        const mergedModules = Array.from(new Set([...existingModules, ...modules]));
+        const newlyUnlocked = modules.filter((m: string) => !existingModules.includes(m));
+
+        record.unlockedModules = mergedModules;
+        record.lastActivationCode = 'MANUAL';
+        record.lastActivationCodeGeneratedAt = new Date();
+        record.lastActivationCodeGeneratedBy = new Types.ObjectId(req.user?._id!);
+        await record.save();
+
+        return res.status(200).json({
+            ok: true,
+            message: 'Modules manually activated successfully.',
+            data: {
+                studentName: student.studentName,
+                academicYear: record.academicYear,
+                unlockedModules: mergedModules,
+                newlyUnlocked
+            }
+        });
+
+    } catch (error: any) {
+        console.error('Manual Activate Modules Error:', error);
+        return res.status(500).json({
+            ok: false,
+            message: error?.message || 'Internal server error',
+            error: error.message
+        });
     }
 };

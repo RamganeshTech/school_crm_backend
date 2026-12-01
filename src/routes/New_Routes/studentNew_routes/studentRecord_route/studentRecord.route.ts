@@ -5,7 +5,7 @@ import {
   exportStudentRecordsV1,
   getAllStudentRecords,
   getAllStudentRecordsV1,
-  getStudentRecordById, getStudentRecordByIdV1, revertFeeTransaction,
+  getStudentRecordById, getStudentRecordByIdV1, manualActivateModulesV1, revertFeeTransaction,
   revertFeeTransactionV1,
   syncUnlockedModules,
   toggleStudentRecordStatus, toggleStudentRecordStatusV1, updateConcessionDetails,
@@ -242,6 +242,16 @@ studentRecordRoutes.put(
   multiRoleAuth("correspondent", "administrator", "accountant", "principal", "viceprincipal"),
   syncUnlockedModules
 );
+
+
+studentRecordRoutes.put(
+  "/v1/manual/activate-modules/online",
+  multiRoleAuth("correspondent", "administrator", "accountant", "principal", "viceprincipal"),
+  manualActivateModulesV1
+);
+
+
+
 
 
 export default studentRecordRoutes;
