@@ -1,0 +1,184 @@
+import type { Response } from "express";
+import type { RoleBasedRequest } from "../../../utils/types.js";
+import { DailyTripLogModel } from "../../../models/New_Model/transport_model/dailyTrip.model.js";
+import { createAuditLog } from "../audit_controllers/audit.controllers.js";
+import { LocationLogModel } from "../../../models/New_Model/transport_model/locationLog.model.js";
+import { getIO } from "../../../config/socket.js";
+
+export async function startTrip(req: RoleBasedRequest, res: Response) {
+    try {
+        const { schoolId, busId, enteredBy, academicYear } = req.body;
+
+        // optional: block a second open trip for the same bus
+        const existing = await DailyTripLogModel.findOne({ busId, tripStatus: "ongoing" });
+        if (existing) {
+            return res.status(409).json({ message: "This bus already has an ongoing trip", tripId: existing._id });
+        }
+
+        const trip = await DailyTripLogModel.create({
+            schoolId,
+            busId,
+            enteredBy,
+            academicYear,
+            date: new Date(),
+            tripStatus: "ongoing",
+            tripStartedAt: new Date(),
+            trackedKm: 0,
+        });
+
+        await createAuditLog(req, {
+            action: "create",
+            module: "dailyTripLog",
+            targetId: trip._id,
+            description: `daily trip log created by location tracking (${trip._id})`,
+            status: "success",
+        });
+
+        return res.status(201).json({ tripId: trip._id, message: "daily trip log created successfully, and tripid is returned" });
+    } catch (error: any) {
+        return res.status(500).json({
+            ok: false,
+            message: error?.message || "Failed to create daily trip log",
+        });
+
+    }
+}
+
+const MIN_ACCURACY_METERS = 50;
+const MIN_MOVE_METERS = 15;
+
+function haversineKm(p1: { lat: number; lng: number }, p2: { lat: number; lng: number }) {
+    const R = 6371;
+    const dLat = (p2.lat - p1.lat) * Math.PI / 180;
+    const dLng = (p2.lng - p1.lng) * Math.PI / 180;
+    const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(p1.lat * Math.PI / 180) * Math.cos(p2.lat * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+export async function handleLocationPing(data: {
+        tripId: string; busId: string; lat: number; lng: number; speed: number; accuracy: number; timestamp: string; callerSchoolId: string;
+
+}) {
+    try {
+        const trip = await DailyTripLogModel.findById(data.tripId);
+        if (!trip || trip.tripStatus !== "ongoing") return;
+
+        // reject pings whose socket school doesn't match the trip's school
+        if (trip.schoolId.toString() !== data.callerSchoolId) {
+            console.warn(`Location ping rejected: school mismatch for trip ${data.tripId}`);
+            return;
+        }
+
+
+        const point = { lat: data.lat, lng: data.lng };
+        let usedForDistance = true;
+
+        if (data.accuracy > MIN_ACCURACY_METERS) {
+            usedForDistance = false;
+        } else if (trip.lastTrackedPoint) {
+            const segKm = haversineKm(trip.lastTrackedPoint, point);
+            if (segKm * 1000 >= MIN_MOVE_METERS) {
+                trip.trackedKm += segKm;
+                trip.lastTrackedPoint = { ...point, timestamp: new Date(data.timestamp) };
+            } else {
+                usedForDistance = false;
+            }
+        } else {
+            trip.lastTrackedPoint = { ...point, timestamp: new Date(data.timestamp) };
+        }
+
+        trip.lastLocation = { ...point, speed: data.speed, timestamp: new Date(data.timestamp) };
+        await trip.save();
+
+        await LocationLogModel.create({
+            tripId: trip._id, busId: data.busId, ...point,
+            speed: data.speed, accuracy: data.accuracy, timestamp: data.timestamp, usedForDistance,
+        });
+
+        try {
+            const io = getIO();
+            io.to(trip.schoolId.toString()).emit("location:update", {
+                busId: data.busId,
+                tripId: trip._id,
+                lat: point.lat,
+                lng: point.lng,
+                speed: data.speed,
+                trackedKm: trip.trackedKm,
+                timestamp: data.timestamp,
+            });
+        } catch (socketError) {
+            console.error("Socket emission failed, but location ping was saved:", socketError);
+        }
+    } catch (error: any) {
+        // never throw from a socket handler — it would crash the connection, not return an HTTP error
+        console.error("handleLocationPing failed:", error?.message || error);
+    }
+}
+
+export async function endTrip(req: RoleBasedRequest, res: Response) {
+    try {
+        const trip = await DailyTripLogModel.findByIdAndUpdate(
+            req.params.tripId,
+            { tripStatus: "completed", tripEndedAt: new Date() },
+            { new: true }
+        );
+
+        if (!trip) {
+            return res.status(404).json({ ok: false, message: "Trip not found" });
+        }
+
+        await createAuditLog(req, {
+            action: "update",
+            module: "dailyTripLog",
+            targetId: trip._id,
+            description: `daily trip log ended (${trip._id})`,
+            status: "success",
+        });
+
+        return res.status(200).json({ ok: true, trip });
+    } catch (error: any) {
+        return res.status(500).json({
+            ok: false,
+            message: error?.message || "Failed to end daily trip log",
+        });
+    }
+}
+
+export async function updateOdometer(req: RoleBasedRequest, res: Response) {
+    try {
+        const { openingOdometer, closingOdometer } = req.body;
+        const kmRun = closingOdometer - openingOdometer;
+
+        const trip = await DailyTripLogModel.findById(req.params.tripId);
+        if (!trip) {
+            return res.status(404).json({ ok: false, message: "Trip not found" });
+        }
+
+        const diffPercent = trip.trackedKm > 0
+            ? Math.abs(kmRun - trip.trackedKm) / trip.trackedKm * 100
+            : 0;
+
+        trip.openingOdometer = openingOdometer;
+        trip.closingOdometer = closingOdometer;
+        trip.kmRun = kmRun;
+        trip.kmDiscrepancyFlag = diffPercent > 10;
+        await trip.save();
+
+        await createAuditLog(req, {
+            action: "update",
+            module: "dailyTripLog",
+            targetId: trip._id,
+            description: `odometer reading added for trip (${trip._id})`,
+            status: "success",
+        });
+
+        return res.status(200).json({ ok: true, trip });
+    } catch (error: any) {
+        return res.status(500).json({
+            ok: false,
+            message: error?.message || "Failed to update odometer reading",
+        });
+    }
+}

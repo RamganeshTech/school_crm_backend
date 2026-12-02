@@ -2,6 +2,7 @@ import { Server, Socket } from "socket.io";
 import jwt from "jsonwebtoken";
 import UserModel from "../models/New_Model/UserModel/userModel.model.js";
 import dotenv from 'dotenv';
+import { handleLocationPing } from "../controllers/New_Controllers/transport_controller/locationlog.controller.js";
 
 dotenv.config();
 
@@ -34,7 +35,7 @@ export const initSocket = (server: any) => {
                 return null;
             };
 
-            const token = getCookie("token"); 
+            const token = getCookie("token");
 
             if (!token) {
                 console.log(`❌ [SOCKET AUTH REJECTED] Token cookie missing for socket ${socket.id}`);
@@ -43,7 +44,7 @@ export const initSocket = (server: any) => {
 
             // Verify Token safely
             const decoded: any = jwt.verify(token, process.env.JWT_SECRET!);
-            
+
             // FIX 1: Support both token formats ('id' or '_id') safely
             const userId = decoded.id || decoded._id;
 
@@ -93,6 +94,17 @@ export const initSocket = (server: any) => {
 
         console.log(`   ¼¶ [ROOM JOINED] Successfully joined School Room: -> [${schoolId}] <-`);
         console.log(`   📊 Total active connections in room [${schoolId}]:`, io.sockets.adapter.rooms.get(schoolId)?.size || 0);
+
+        // --- LOCATION PING LISTENER ---
+        socket.on("location:ping", async (data) => {
+            try {
+                // security check: make sure this socket's school matches the trip's school
+                // so one school can never push location data into another school's trip
+                await handleLocationPing({ ...data, callerSchoolId: schoolId });
+            } catch (err: any) {
+                console.error(`💥 [LOCATION PING ERROR] Socket ${socket.id}:`, err?.message || err);
+            }
+        });
 
         socket.on("disconnect", (reason) => {
             console.log(`\n❌ [SOCKET DISCONNECTED] Socket ID: ${socket.id}`);

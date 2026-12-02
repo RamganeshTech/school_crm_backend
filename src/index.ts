@@ -74,6 +74,7 @@ import path from 'path';
 import { fileURLToPath } from 'url'
 import { dirname } from 'path'
 import desktopDownloadRoutes from './routes/New_Routes/desktopDownload_routes/desktopDownload.routes.js';
+import locationLogRoutes from './routes/New_Routes/transport_routes/locationLog.routes.js';
 
 
 
@@ -157,6 +158,7 @@ app.use('/api/transport/bus', busRoutes)
 app.use('/api/transport/dailytriplog', dailyTripLogRoutes)
 app.use('/api/transport/fuellog', fuelLogRoutes)
 app.use('/api/transport/bus-route', busStoprouter)
+app.use('/api/transport/location-log', locationLogRoutes)
 
 
 app.use('/api/premises', premisesRoutes)

@@ -500,7 +500,8 @@ export const getFuelLogAnalytics = async (req: RoleBasedRequest, res: Response) 
       { $match: { ...matchStage, paymentMode: { $ne: null } } },
       {
         $group: {
-          _id: "$paymentMode",
+          // _id: "$paymentMode",
+          _id: { $toLower: "$paymentMode" },
           totalAmountSpent: { $sum: "$totalAmount" },
           count: { $sum: 1 },
         },

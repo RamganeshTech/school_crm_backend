@@ -9,6 +9,27 @@ export interface IDailyTripLog extends Document {
     openingOdometer: number;
     closingOdometer: number;
     kmRun: number;
+
+
+    trackedKm: number;            // NEW — distance computed from GPS
+    kmDiscrepancyFlag: boolean;   // NEW — true if manual vs tracked differ too much
+    tripStatus: "ongoing" | "completed"; // NEW — controls whether pings are accepted
+    tripStartedAt: Date;          // NEW
+    tripEndedAt: Date;            // NEW
+    lastTrackedPoint?: {          // NEW — last GPS point used for distance calc
+        lat: number;
+        lng: number;
+        timestamp: Date;
+    };
+    lastLocation?: {              // NEW — current position, for the live map
+        lat: number;
+        lng: number;
+        speed: number;
+        timestamp: Date;
+    };
+
+
+
     academicYear: string;
     notes?: string;
     createdAt: Date;
@@ -38,6 +59,27 @@ const dailyTripLogSchema = new Schema<IDailyTripLog>(
         openingOdometer: { type: Number, default: null, },
         closingOdometer: { type: Number, default: null, },
         kmRun: { type: Number, default: null, },
+
+        // GPS-derived fields
+        trackedKm: { type: Number, default: 0 },
+        kmDiscrepancyFlag: { type: Boolean, default: false },
+        tripStatus: { type: String, enum: ["ongoing", "completed"], default: "ongoing" },
+        tripStartedAt: { type: Date, default: null },
+        tripEndedAt: { type: Date, default: null },
+        lastTrackedPoint: {
+            lat: Number,
+            lng: Number,
+            timestamp: Date,
+        },
+        lastLocation: {
+            lat: Number,
+            lng: Number,
+            speed: Number,
+            timestamp: Date,
+        },
+
+
+
         notes: { type: String, default: null, },
     },
     { timestamps: true }
