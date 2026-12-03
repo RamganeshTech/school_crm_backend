@@ -1027,6 +1027,52 @@ export const reviewProfileUpdateRequest = async (req: RoleBasedRequest, res: Res
 
 
 
+
+
+
+// ==========================================
+// 6. ASSIGN BUS TO STUDENT
+// ==========================================
+export const assignBusToStudent = async (req: RoleBasedRequest, res: Response) => {
+    try {
+        const { studentId } = req.params;
+        const { busId } = req.body;
+
+        if (!busId) {
+            return res.status(400).json({ ok: false, message: "busId is required." });
+        }
+
+        // const bus = await Bus.findById(busId);
+        // if (!bus) throw new Error("Bus not found.");
+
+        const studentDoc = await StudentNewModel.findByIdAndUpdate(
+            studentId,
+            { busId: new Types.ObjectId(busId) },
+            { new: true }
+        );
+
+        if (!studentDoc) throw new Error("Student not found.");
+
+         await createAuditLog(req, {
+            action: "edit",
+            module: "student",
+            targetId: studentDoc._id,
+            description: `Bus assigned to thie student (${studentDoc.studentName})`,
+            status: "success"
+        });
+
+
+
+        return res.status(200).json({ ok: true, message: "Bus assigned successfully.", data: studentDoc });
+    } catch (error: any) {
+        console.error("Assign Bus Error:", error);
+        return res.status(500).json({ ok: false, message: error.message || "Internal server error" });
+    }
+};
+
+
+
+
 // Shared between list + export so filters never drift apart
 function buildStudentFilters(query: any) {
     const {

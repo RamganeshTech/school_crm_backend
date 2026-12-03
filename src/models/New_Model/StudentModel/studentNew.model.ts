@@ -122,7 +122,7 @@ const StudentNewSchema = new Schema<IStudentNew>({
 
     clubs: [{ type: mongoose.Schema.Types.ObjectId, ref: "ClubMainModel" }],
 
-    busId: {type:mongoose.Schema.Types.ObjectId, ref: "BusModel", default: [] },
+    busId: {type:mongoose.Schema.Types.ObjectId, ref: "BusModel", default: null },
 
     // === MANDATORY DETAILS (Parents, Aadhar, Address) ===
     mandatory: {

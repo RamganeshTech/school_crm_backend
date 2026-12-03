@@ -1,5 +1,5 @@
 import express from "express";
-import { assignStudentToParent, createStudentProfile, deleteStudent, deleteStudentDocument, exportStudentsV1, getAllPendingRequests, getAllStudents, getAllStudentsWithoutPaginationV1, getPendingRequestsForStudent, getStudentById, removeStudentFromParent, reviewProfileUpdateRequest, submitProfileUpdateRequest, updateStudent, uploadStudentFiles } from "../../../controllers/New_Controllers/studentNew_controllers/studentNew.controller.js";
+import { assignBusToStudent, assignStudentToParent, createStudentProfile, deleteStudent, deleteStudentDocument, exportStudentsV1, getAllPendingRequests, getAllStudents, getAllStudentsWithoutPaginationV1, getPendingRequestsForStudent, getStudentById, removeStudentFromParent, reviewProfileUpdateRequest, submitProfileUpdateRequest, updateStudent, uploadStudentFiles } from "../../../controllers/New_Controllers/studentNew_controllers/studentNew.controller.js";
 // import { upload } from "../../../Utils/s3upload.js";
 import { multiRoleAuth } from "../../../middleware/multiRoleRequest.js";
 import { upload } from "../../../utils/s4UploadsNew.js";
@@ -99,6 +99,16 @@ studentRoutes.put(
 
   assignStudentToParent
 );
+
+
+studentRoutes.patch(
+  "/v1/:studentId/assign-bus",
+  multiRoleAuth("correspondent", "administrator", "accountant"),
+  featureGuard("studentRecord"),
+  assignBusToStudent
+);
+
+
 
 
 studentRoutes.put(
