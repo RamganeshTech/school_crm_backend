@@ -100,6 +100,8 @@ export const initSocket = (server: any) => {
             try {
                 // security check: make sure this socket's school matches the trip's school
                 // so one school can never push location data into another school's trip
+                console.log("location :ping called ✅✅")
+                console.log(`location:ping called ✅✅ | user=${userId} school=${schoolId} tripId=${data.tripId}`);
                 await handleLocationPing({ ...data, callerSchoolId: schoolId });
             } catch (err: any) {
                 console.error(`💥 [LOCATION PING ERROR] Socket ${socket.id}:`, err?.message || err);
