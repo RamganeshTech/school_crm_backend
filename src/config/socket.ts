@@ -109,6 +109,17 @@ export const initSocket = (server: any) => {
             }
         });
 
+        // --- PARENT BUS ROOM JOIN/LEAVE (live bus tracking) ---
+        socket.on("join", (room: string) => {
+            socket.join(room);
+            console.log(`   🚌 [ROOM JOINED] ${userId} joined room: ${room}`);
+        });
+
+        socket.on("leave", (room: string) => {
+            socket.leave(room);
+            console.log(`   🚪 [ROOM LEFT] ${userId} left room: ${room}`);
+        });
+
         socket.on("disconnect", (reason) => {
             console.log(`\n❌ [SOCKET DISCONNECTED] Socket ID: ${socket.id}`);
             console.log(`   👤 User ID: ${userId}`);

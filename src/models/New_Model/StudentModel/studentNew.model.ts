@@ -83,6 +83,7 @@ export interface IStudentNew extends Document {
     currentSectionId?: Types.ObjectId | null;
     isActive: boolean;
     clubs: Types.ObjectId[];
+    busId: Types.ObjectId;
     mandatory: IStudentMandatory;
     nonMandatory: IStudentNonMandatory;
     documents: IStudentUpload[]
@@ -120,6 +121,8 @@ const StudentNewSchema = new Schema<IStudentNew>({
     isActive: { type: Boolean, default: false },
 
     clubs: [{ type: mongoose.Schema.Types.ObjectId, ref: "ClubMainModel" }],
+
+    busId: {type:mongoose.Schema.Types.ObjectId, ref: "BusModel", default: [] },
 
     // === MANDATORY DETAILS (Parents, Aadhar, Address) ===
     mandatory: {

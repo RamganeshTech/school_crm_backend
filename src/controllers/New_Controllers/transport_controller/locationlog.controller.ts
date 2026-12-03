@@ -111,6 +111,17 @@ export async function handleLocationPing(data: {
                 trackedKm: trip.trackedKm,
                 timestamp: data.timestamp,
             });
+
+              io.to(`bus:${data.busId}`).emit("location:update", {
+                busId: data.busId,
+                tripId: trip._id,
+                lat: point.lat,
+                lng: point.lng,
+                speed: data.speed,
+                trackedKm: trip.trackedKm,
+                timestamp: data.timestamp,
+            });
+
         } catch (socketError) {
             console.error("Socket emission failed, but location ping was saved:", socketError);
         }
@@ -183,5 +194,34 @@ export async function updateOdometer(req: RoleBasedRequest, res: Response) {
             ok: false,
             message: error?.message || "Failed to update odometer reading",
         });
+    }
+}
+
+
+
+
+
+export async function getLiveBusLocation(req: RoleBasedRequest, res: Response) {
+    try {
+        const { busId } = req.params;
+
+        const trip = await DailyTripLogModel.findOne({ busId, tripStatus: "ongoing" })
+            .select("busId schoolId tripStatus lastLocation trackedKm tripStartedAt");
+
+        if (!trip) {
+            return res.status(200).json({ ok: true, ongoing: false, message: "Bus trip not started yet" });
+        }
+
+        return res.status(200).json({
+            ok: true,
+            ongoing: true,
+            tripId: trip._id,
+            busId: trip.busId,
+            location: trip.lastLocation || null,
+            trackedKm: trip.trackedKm,
+            tripStartedAt: trip.tripStartedAt,
+        });
+    } catch (error: any) {
+        return res.status(500).json({ ok: false, message: error?.message || "Failed to fetch live location" });
     }
 }
