@@ -67,7 +67,10 @@ export async function handleLocationPing(data: {
 
         // reject pings whose socket school doesn't match the trip's school
         if (trip.schoolId.toString() !== data.callerSchoolId) {
+            
             console.warn(`Location ping rejected: school mismatch for trip ${data.tripId}`);
+            console.warn(`school id from the trip ${trip.schoolId   }`);
+            console.warn(`school id from the callerSchoolId  ${data.callerSchoolId}`);
             return;
         }
 
