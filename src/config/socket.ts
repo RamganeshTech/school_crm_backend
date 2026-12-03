@@ -22,24 +22,44 @@ export const initSocket = (server: any) => {
     // --- SOCKET AUTHENTICATION MIDDLEWARE ---
     io.use(async (socket: Socket, next) => {
         try {
+            // const cookieString = socket.handshake.headers.cookie;
+
+            // if (!cookieString) {
+            //     console.log(`❌ [SOCKET AUTH REJECTED] No cookies found for socket ${socket.id}`);
+            //     return next(new Error("Authentication error: No cookies provided"));
+            // }
+
+            // const getCookie = (name: string) => {
+            //     const match = cookieString.match(new RegExp('(^| )' + name + '=([^;]+)'));
+            //     if (match) return match[2];
+            //     return null;
+            // };
+
+            // const token = getCookie("token");
+
+            // if (!token) {
+            //     console.log(`❌ [SOCKET AUTH REJECTED] Token cookie missing for socket ${socket.id}`);
+            //     return next(new Error("Authentication error: Token cookie missing"));
+            // }
+
+
+            const authHeader = socket.handshake.headers.authorization;
+            const headerToken = authHeader?.startsWith("Bearer ")
+                ? authHeader.split(" ")[1]
+                : null;
+
             const cookieString = socket.handshake.headers.cookie;
-
-            if (!cookieString) {
-                console.log(`❌ [SOCKET AUTH REJECTED] No cookies found for socket ${socket.id}`);
-                return next(new Error("Authentication error: No cookies provided"));
-            }
-
             const getCookie = (name: string) => {
+                if (!cookieString) return null;
                 const match = cookieString.match(new RegExp('(^| )' + name + '=([^;]+)'));
-                if (match) return match[2];
-                return null;
+                return match ? match[2] : null;
             };
+            const cookieToken = getCookie("token");
 
-            const token = getCookie("token");
+            const token = headerToken || cookieToken;
 
             if (!token) {
-                console.log(`❌ [SOCKET AUTH REJECTED] Token cookie missing for socket ${socket.id}`);
-                return next(new Error("Authentication error: Token cookie missing"));
+                return next(new Error("Authentication error: No token provided"));
             }
 
             // Verify Token safely
