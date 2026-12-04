@@ -96,6 +96,7 @@ export async function handleLocationPing(data: {
         await trip.save();
 
         await LocationLogModel.create({
+            schoolId: trip.schoolId,
             tripId: trip._id, busId: data.busId, ...point,
             speed: data.speed, accuracy: data.accuracy, timestamp: data.timestamp, usedForDistance,
         });

@@ -1,6 +1,7 @@
 import { Schema, model, Document, Types } from "mongoose";
 
 export interface ILocationLog extends Document {
+    schoolId: Types.ObjectId;
     tripId: Types.ObjectId;
     busId: Types.ObjectId;
     lat: number;
@@ -12,6 +13,7 @@ export interface ILocationLog extends Document {
 }
 
 const locationLogSchema = new Schema<ILocationLog>({
+    schoolId: {type: Schema.Types.ObjectId, ref: "SchoolModel", required: true},
     tripId: { type: Schema.Types.ObjectId, ref: "DailyTripLogModel", required: true },
     busId: { type: Schema.Types.ObjectId, ref: "BusModel", required: true },
     lat: { type: Number, required: true },
@@ -23,5 +25,6 @@ const locationLogSchema = new Schema<ILocationLog>({
 });
 
 locationLogSchema.index({ tripId: 1, timestamp: 1 });
+locationLogSchema.index({ schoolId: 1 });
 
 export const LocationLogModel = model<ILocationLog>("LocationLogModel", locationLogSchema);
