@@ -263,11 +263,13 @@ export async function getTripLocationHistory(req: RoleBasedRequest, res: Respons
             .select("lat lng speed timestamp -_id");
 
         return res.status(200).json({
-            tripId,
+            ok:true,
+            data:{tripId,
             busId: trip.busId,
             tripStatus: trip.tripStatus,
             trackedKm: trip.trackedKm,
-            route,
+            route
+            }
         });
     } catch (error: any) {
         console.error("getTripLocationHistory failed:", error?.message || error);
