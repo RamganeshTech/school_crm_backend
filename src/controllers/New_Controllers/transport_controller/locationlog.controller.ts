@@ -21,6 +21,7 @@ export async function startTrip(req: RoleBasedRequest, res: Response) {
             enteredBy,
             academicYear,
             date: new Date(),
+            notes:"created by the driver",
             tripStatus: "ongoing",
             tripStartedAt: new Date(),
             trackedKm: 0,
@@ -34,7 +35,7 @@ export async function startTrip(req: RoleBasedRequest, res: Response) {
             status: "success",
         });
 
-        return res.status(201).json({ tripId: trip._id, message: "daily trip log created successfully, and tripid is returned" });
+        return res.status(201).json({ ok:true, tripId: trip._id, message: "daily trip log created successfully, and tripid is returned" });
     } catch (error: any) {
         return res.status(500).json({
             ok: false,

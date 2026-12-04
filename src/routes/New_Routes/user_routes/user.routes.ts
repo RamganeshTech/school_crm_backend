@@ -1,5 +1,5 @@
 import express from 'express'
-import { assignRolesToUser, createUser, deleteUser, isAuthenticated, loginUser, logoutUser, updateUser, getParentStudents, createUserV1, requestPasswordReset, resetPassword, updateProfileImg, registerFcmToken } from '../../../controllers/New_Controllers/user_contorllers/user.controllers.js';
+import { assignRolesToUser, createUser, deleteUser, isAuthenticated, loginUser, logoutUser, updateUser, getParentStudents, createUserV1, requestPasswordReset, resetPassword, updateProfileImg, registerFcmToken, updateDriverBusId, updateOwnBusId } from '../../../controllers/New_Controllers/user_contorllers/user.controllers.js';
 import { multiRoleAuth } from '../../../middleware/multiRoleRequest.js';
 import { getSingleUser, getUsersBySchool } from '../../../controllers/New_Controllers/user_contorllers/userUtil.controller.js';
 import { upload } from "../../../utils/s4UploadsNew.js";
@@ -14,7 +14,7 @@ userRoutes.post('/v1/create', multiRoleAuth("correspondent", "administrator"), c
 userRoutes.post('/login', loginUser);
 userRoutes.post('/logout', logoutUser);
 userRoutes.get('/isauthenticated',
-    multiRoleAuth("correspondent", "teacher", "principal", "parent", "accountant", "administrator", "viceprincipal"),
+    multiRoleAuth("correspondent", "teacher", "principal", "parent", "accountant", "administrator", "viceprincipal", "driver"),
     isAuthenticated);
 
 userRoutes.delete("/delete/:id",
@@ -22,14 +22,28 @@ userRoutes.delete("/delete/:id",
     deleteUser);
 
 userRoutes.put("/update/:id",
-    multiRoleAuth("correspondent", "teacher", "principal", "parent", "accountant", "administrator", "viceprincipal"),
+    multiRoleAuth("correspondent", "teacher", "principal", "parent", "accountant", "administrator", "viceprincipal", "driver"),
     updateUser);
 
 
 userRoutes.put("/update-profile-img/:id",
-  upload.single("file"), // Image
-    multiRoleAuth("correspondent", "teacher", "principal", "parent", "accountant", "administrator", "viceprincipal"),
+    upload.single("file"), // Image
+    multiRoleAuth("correspondent", "teacher", "principal", "parent", "accountant", "administrator", "viceprincipal", "driver"),
     updateProfileImg);
+
+
+
+
+userRoutes.put("/driver/update-bus/:id",
+    multiRoleAuth("correspondent", "administrator", "principal"),
+    updateDriverBusId);
+
+
+userRoutes.put("/driver-only/update-bus",
+    multiRoleAuth("driver"),
+    updateOwnBusId);
+
+
 
 //  new route (in role  if you send the all in the role params , then youll get all the users irrespective of role)
 userRoutes.get(
@@ -40,7 +54,7 @@ userRoutes.get(
 
 userRoutes.get(
     "/:userId",
-    multiRoleAuth("correspondent", "teacher", "principal", "administrator", "viceprincipal", "parent", "accountant"),
+    multiRoleAuth("correspondent", "teacher", "principal", "administrator", "viceprincipal", "parent", "accountant", "driver"),
     getSingleUser
 );
 

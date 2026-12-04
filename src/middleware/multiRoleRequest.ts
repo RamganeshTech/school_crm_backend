@@ -4,8 +4,10 @@
 import type { NextFunction, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import type { RoleBasedRequest, UserPayload } from '../utils/types.js';
+import type { IUserRole } from '../models/New_Model/UserModel/userModel.model.js';
 
-type UserRole = "correspondent" | "teacher" | "principal" | "viceprincipal" | "administrator" | "parent" | "accountant" ;
+// type UserRole = "correspondent" | "teacher" | "principal" | "viceprincipal" | "administrator" | "parent" | "accountant" ;
+type UserRole = Exclude<IUserRole, null>
 
 
 export const multiRoleAuth = (...allowedRoles: UserRole[]) => {

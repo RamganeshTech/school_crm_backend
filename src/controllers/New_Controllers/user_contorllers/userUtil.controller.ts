@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import UserModel from "../../../models/New_Model/UserModel/userModel.model.js";
+import UserModel, { type IUserRole } from "../../../models/New_Model/UserModel/userModel.model.js";
 import type { Request, Response } from "express";
 
 export const getUsersBySchool = async (req: Request, res: Response): Promise<any> => {
@@ -9,9 +9,9 @@ export const getUsersBySchool = async (req: Request, res: Response): Promise<any
         // If a Platform Admin is querying, they might pass it in query params.
         const schoolId = req.params.schoolId!
 
-        const role = req.params.role as string
+        const role = req.params.role as IUserRole | "all"
 
-        const allowedRoles = ["correspondent", "teacher", "principal", "viceprincipal", "administrator", "parent", "accountant"]
+        const allowedRoles:IUserRole[] = ["correspondent", "teacher", "principal", "viceprincipal", "administrator", "parent", "accountant", "driver"]
         // if (role === "all") {
 
         //     if (!allowedRoles.includes(role)) {
@@ -120,6 +120,10 @@ export const getSingleUser = async (req: Request, res: Response): Promise<any> =
             .populate({
                 path: "assignments.sectionId", // 2. Populate Section
                 select: "name _id"             // Only get Name and ID
+            })
+             .populate({
+                path: "busId", // 2. Populate Section
+                select: "registrationNo _id"             // Only get Name and ID
             })
             .populate({
                 path: "studentId",

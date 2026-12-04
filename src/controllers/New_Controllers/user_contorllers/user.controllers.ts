@@ -1,4 +1,4 @@
-import UserModel from "../../../models/New_Model/UserModel/userModel.model.js";
+import UserModel, { type IUserRole } from "../../../models/New_Model/UserModel/userModel.model.js";
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { isValidEmail, isValidPhone } from "../../../utils/basicValidation.js";
@@ -247,7 +247,7 @@ export const createUserV1 = async (req: RoleBasedRequest, res: Response) => {
   try {
     let { email, userName, password, phoneNo,
       role, schoolId,
-      isPlatformAdmin = false } = req.body;
+      isPlatformAdmin = false , busId} = req.body;
 
     // Trim whitespace from email and password
     email = email?.trim();
@@ -431,6 +431,8 @@ export const createUserV1 = async (req: RoleBasedRequest, res: Response) => {
     // Hash password
     const hashedPassword = await bcrypt.hash(password, 10);
 
+
+    const isDriver = role === "driver"
     // Normalize role to lowercase for checking
     // const isTeacher = role.toLowerCase() === "teacher";
     // Prepare user data
@@ -443,6 +445,8 @@ export const createUserV1 = async (req: RoleBasedRequest, res: Response) => {
 
       ...(phoneNo && { phoneNo }),
       ...(email && { email }),
+
+      ...(isDriver && {busId}),
 
       schoolCode: schoolCode,
       schoolId: schoolId,
@@ -472,9 +476,6 @@ export const createUserV1 = async (req: RoleBasedRequest, res: Response) => {
       });
 
     }
-
-
-
 
     return res.status(201).json({
       message: "User created successfully",
@@ -558,6 +559,7 @@ export const loginUser = async (req: RoleBasedRequest, res: Response) => {
         email: user.email,
         phoneNo: user.phoneNo,
         role: user.role,
+        busId: user?.busId || null,
         isPlatformAdmin: user.isPlatformAdmin || false,
         profileImage: user.profileImage,
         studentId: user?.studentId || [],
@@ -622,6 +624,7 @@ export const isAuthenticated = async (req: RoleBasedRequest, res: Response) => {
       role: isExist?.role || null,
       email: isExist.email,
       schoolId: isExist.schoolId,
+      busId: isExist?.busId || null,
       phoneNo: isExist.phoneNo,
       userName: isExist.userName,
       isAuthenticated: true,
@@ -859,6 +862,111 @@ export const updateProfileImg = async (req: RoleBasedRequest, res: Response) => 
   }
 }
 
+
+
+export const updateDriverBusId = async (req: RoleBasedRequest, res: Response) => {
+  try {
+
+
+    const { id } = req.params
+   
+    const {busId} =req.body 
+
+    if (!id) {
+      return res.status(404).json({ ok: false, message: "User id not found" });
+
+    }
+
+    
+    if (!busId) {
+      return res.status(404).json({ ok: false, message: "busId is Required" });
+
+    }
+
+
+    const user = await UserModel.findById(id)
+    if (!user) {
+      return res.status(404).json({ ok: false, message: "User not found" });
+    }
+
+    if(user.role !== "driver"){
+      return res.status(404).json({ ok: false, message: "User is not allocated for driver role" });
+    }
+
+    user.busId = busId
+    await user.save();
+
+
+    await createAuditLog(req, {
+      action: "update",
+      module: "user",
+      targetId: user._id,
+      description: `Bus has been assigned User (${user?.userName})`,
+      status: "success"
+    });
+
+
+    return res.status(201).json({
+      message: "User profile updated successfully",
+      data: user,
+      ok: true
+    });
+  } catch (err: any) {
+    console.error(err);
+    res.status(500).json({ ok: false, message: "error in uploading the profile image", error: err?.message });
+  }
+}
+
+
+
+export const  updateOwnBusId = async (req: RoleBasedRequest, res: Response) =>  {
+    try {
+        const { busId } = req.body;
+
+          if (!req.user) {
+            return res.status(401).json({ ok: false, message: "Unauthorized" });
+        }
+
+
+        const {_id:userId , role} = req?.user;
+
+        if (!busId) {
+            return res.status(400).json({ ok: false, message: "busId is required" });
+        }
+
+        if(role !== "driver"){
+            return res.status(400).json({ ok: false, message: "only driver role can change the bus" });
+        }
+
+        const user = await UserModel.findByIdAndUpdate(
+            userId,
+            { busId },
+            { new: true }
+        );
+
+        if (!user) {
+            return res.status(404).json({ ok: false, message: "User not found" });
+        }
+
+        await createAuditLog(req, {
+            action: "update",
+            module: "user",
+            targetId: user._id,
+            description: `driver updated own busId (${user._id})`,
+            status: "success",
+        });
+
+        return res.status(200).json({ ok: true, message: "Bus updated successfully", data: user });
+    } catch (error: any) {
+        return res.status(500).json({
+            ok: false,
+            message: error?.message || "Failed to update bus",
+        });
+    }
+}
+
+
+
 // ==========================================
 // 1. REQUEST PASSWORD RESET (Sends Email)
 // ==========================================
@@ -876,7 +984,7 @@ export const requestPasswordReset = async (req: RoleBasedRequest, res: Response)
     // to prevent malicious actors from guessing valid emails in your system.
     if (!user) {
       return res.status(200).json({
-        prevent:true,
+        prevent: true,
         ok: true,
         message: "If an account with that email exists, a password reset link has been sent."
       });
@@ -930,7 +1038,7 @@ export const requestPasswordReset = async (req: RoleBasedRequest, res: Response)
     await transporter.sendMail(mailOptions);
 
     return res.status(200).json({
-      ok:true,
+      ok: true,
       message: "If an account with that email exists, a password reset link has been sent."
     });
 
@@ -1007,11 +1115,11 @@ export const assignRolesToUser = async (req: RoleBasedRequest, res: Response) =>
     }
 
 
-    const allowedRoles = ["correspondent", "teacher", "principal", "viceprincipal", "administrator", "parent", "accountant"]
+    const allowedRoles:IUserRole[] = ["correspondent", "teacher", "principal", "viceprincipal", "administrator", "parent", "accountant", "driver"]
 
     // console.log("allowedRoles", allowedRoles)
     if (!allowedRoles.includes(role)) {
-      return res.status(400).json({ ok: false, message: `22222  role not allowed, only ${allowedRoles.join(", ")} are allowed` });
+      return res.status(400).json({ ok: false, message: `role not allowed, only ${allowedRoles.join(", ")} are allowed` });
 
     }
 
@@ -1120,25 +1228,25 @@ export const getParentStudents = async (req: RoleBasedRequest, res: Response) =>
 
 
 export const registerFcmToken = async (req: RoleBasedRequest, res: Response) => {
-    try {
-        const user = req.user;
-        if (!user) {
-            return res.status(401).json({ ok: false, message: 'Unauthorized' });
-        }
-
-        const { fcmToken } = req.body;
-        if (!fcmToken) {
-            return res.status(400).json({ ok: false, message: 'fcmToken is required' });
-        }
-
-        // $addToSet avoids duplicate tokens if the same device registers twice
-        await UserModel.updateOne(
-            { _id: user._id },
-            { $addToSet: { fcmTokens: fcmToken } }
-        );
-
-        return res.status(200).json({ ok: true, message: 'FCM token registered' });
-    } catch (error: any) {
-        return res.status(500).json({ ok: false, message: error.message || 'Failed to register FCM token' });
+  try {
+    const user = req.user;
+    if (!user) {
+      return res.status(401).json({ ok: false, message: 'Unauthorized' });
     }
+
+    const { fcmToken } = req.body;
+    if (!fcmToken) {
+      return res.status(400).json({ ok: false, message: 'fcmToken is required' });
+    }
+
+    // $addToSet avoids duplicate tokens if the same device registers twice
+    await UserModel.updateOne(
+      { _id: user._id },
+      { $addToSet: { fcmTokens: fcmToken } }
+    );
+
+    return res.status(200).json({ ok: true, message: 'FCM token registered' });
+  } catch (error: any) {
+    return res.status(500).json({ ok: false, message: error.message || 'Failed to register FCM token' });
+  }
 };

@@ -9,27 +9,27 @@ const locationLogRoutes = express.Router();
 
 
 
-locationLogRoutes.post("/trips/:tripId/start",  // "start trip" button is clicked , this api is called 
-    multiRoleAuth("correspondent", "administrator", "principal", "viceprincipal", "accountant"),
+locationLogRoutes.post("/trips/start",  // "start trip" button is clicked , this api is called 
+    multiRoleAuth("correspondent", "administrator", "principal", "viceprincipal", "accountant", "driver"),
 
     // multiRoleAuth("driver"),
     startTrip);
 
 locationLogRoutes.post("/trips/:tripId/end",
     // multiRoleAuth("driver"),
-    multiRoleAuth("correspondent", "administrator", "principal", "viceprincipal", "accountant"),
+    multiRoleAuth("correspondent", "administrator", "principal", "viceprincipal", "accountant", "driver"),
 
     endTrip);
 
 locationLogRoutes.patch("/trips/:tripId/odometer",
     // multiRoleAuth("driver"),
-    multiRoleAuth("correspondent", "administrator", "principal", "viceprincipal", "accountant"),
+    multiRoleAuth("correspondent", "administrator", "principal", "viceprincipal", "accountant",),
 
     updateOdometer);
 
 
 locationLogRoutes.get("/trips/live/:busId",
-    multiRoleAuth("correspondent", "administrator", "principal", "viceprincipal", "accountant", "parent"),
+    multiRoleAuth("correspondent", "administrator", "principal", "viceprincipal", "accountant", "parent", "driver"),
     getLiveBusLocation);
 
 

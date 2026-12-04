@@ -16,7 +16,7 @@ export interface IUpload {
 }
 
 
- export type IUserRole = "correspondent" | "teacher" | "principal" | "viceprincipal" | "administrator" | "parent" | "accountant" | null;
+ export type IUserRole = "correspondent" | "teacher" | "principal" | "viceprincipal" | "administrator" | "parent" | "accountant" | "driver" | null;
  
 export interface IUser extends Document {
   email?: string;
@@ -26,6 +26,7 @@ export interface IUser extends Document {
   phoneNo?: string;
   schoolCode?: string | null;
   schoolId: Types.ObjectId | null;
+  busId: Types.ObjectId | null
   isPlatformAdmin?: boolean;
   assignments: IUserAssignment[];
   studentId: Types.ObjectId[]; // Links to children if role is parent
@@ -68,6 +69,8 @@ const userSchema = new Schema<IUser>(
     profileImage: {
       type: uploadSchema, default: null
     },
+    busId: {type:mongoose.Schema.Types.ObjectId, ref: "BusModel", default: null },
+
     fcmTokens: [{ type: String }], // one user can have multiple devices
 
     // only for teachers

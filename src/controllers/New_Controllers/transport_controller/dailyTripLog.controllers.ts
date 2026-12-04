@@ -224,25 +224,55 @@ export const getAllDailyTripLogs = async (
         }
 
         // kmRun range
+        // if (minKmRun || maxKmRun) {
+        //     filter.kmRun = {};
+        //     if (minKmRun) filter.kmRun.$gte = Number(minKmRun);
+        //     if (maxKmRun) filter.kmRun.$lte = Number(maxKmRun);
+        // }
+
+        // // opening odometer range
+        // if (minOpeningOdometer || maxOpeningOdometer) {
+        //     filter.openingOdometer = {};
+        //     if (minOpeningOdometer) filter.openingOdometer.$gte = Number(minOpeningOdometer);
+        //     if (maxOpeningOdometer) filter.openingOdometer.$lte = Number(maxOpeningOdometer);
+        // }
+
+        // // closing odometer range
+        // if (minClosingOdometer || maxClosingOdometer) {
+        //     filter.closingOdometer = {};
+        //     if (minClosingOdometer) filter.closingOdometer.$gte = Number(minClosingOdometer);
+        //     if (maxClosingOdometer) filter.closingOdometer.$lte = Number(maxClosingOdometer);
+        // }
+
+         // kmRun range (also allow docs where kmRun is null/unset, e.g. GPS-tracked trips not yet closed)
         if (minKmRun || maxKmRun) {
-            filter.kmRun = {};
-            if (minKmRun) filter.kmRun.$gte = Number(minKmRun);
-            if (maxKmRun) filter.kmRun.$lte = Number(maxKmRun);
+            const kmRunRange: Record<string, any> = {};
+            if (minKmRun) kmRunRange.$gte = Number(minKmRun);
+            if (maxKmRun) kmRunRange.$lte = Number(maxKmRun);
+            filter.$and = (filter.$and || []).concat([
+                { $or: [{ kmRun: kmRunRange }, { kmRun: null }] }
+            ]);
         }
 
-        // opening odometer range
+        // opening odometer range (also allow null/unset)
         if (minOpeningOdometer || maxOpeningOdometer) {
-            filter.openingOdometer = {};
-            if (minOpeningOdometer) filter.openingOdometer.$gte = Number(minOpeningOdometer);
-            if (maxOpeningOdometer) filter.openingOdometer.$lte = Number(maxOpeningOdometer);
+            const openingRange: Record<string, any> = {};
+            if (minOpeningOdometer) openingRange.$gte = Number(minOpeningOdometer);
+            if (maxOpeningOdometer) openingRange.$lte = Number(maxOpeningOdometer);
+            filter.$and = (filter.$and || []).concat([
+                { $or: [{ openingOdometer: openingRange }, { openingOdometer: null }] }
+            ]);
         }
 
-        // closing odometer range
+        // closing odometer range (also allow null/unset)
         if (minClosingOdometer || maxClosingOdometer) {
-            filter.closingOdometer = {};
-            if (minClosingOdometer) filter.closingOdometer.$gte = Number(minClosingOdometer);
-            if (maxClosingOdometer) filter.closingOdometer.$lte = Number(maxClosingOdometer);
-        }
+            const closingRange: Record<string, any> = {};
+            if (minClosingOdometer) closingRange.$gte = Number(minClosingOdometer);
+            if (maxClosingOdometer) closingRange.$lte = Number(maxClosingOdometer);
+            filter.$and = (filter.$and || []).concat([
+                { $or: [{ closingOdometer: closingRange }, { closingOdometer: null }] }
+            ]);
+        }  
 
         // search: dailyLogNo + notes
         if (search) {
