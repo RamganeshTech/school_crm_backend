@@ -502,7 +502,8 @@ export const getStudentById = async (req: RoleBasedRequest, res: Response) => {
 
         const student = await StudentNewModel.findById(id)
             .populate("currentClassId", "name _id")   // Populate Class Name
-            .populate("currentSectionId", "name _id"); // Populate Section Name
+            .populate("currentSectionId", "name _id") // Populate Section Name
+            .populate("busId", "_id registrationNo"); // Populate bus
 
         if (!student) {
             return res.status(404).json({ ok: false, message: "Student not found" });

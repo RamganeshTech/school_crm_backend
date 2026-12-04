@@ -58,7 +58,7 @@ function haversineKm(p1: { lat: number; lng: number }, p2: { lat: number; lng: n
 }
 
 export async function handleLocationPing(data: {
-        tripId: string; busId: string; lat: number; lng: number; speed: number; accuracy: number; timestamp: string; callerSchoolId: string;
+    tripId: string; busId: string; lat: number; lng: number; speed: number; accuracy: number; timestamp: string; callerSchoolId: string;
 
 }) {
     try {
@@ -67,9 +67,9 @@ export async function handleLocationPing(data: {
 
         // reject pings whose socket school doesn't match the trip's school
         if (trip.schoolId.toString() !== data.callerSchoolId) {
-            
+
             console.warn(`Location ping rejected: school mismatch for trip ${data.tripId}`);
-            console.warn(`school id from the trip ${trip.schoolId   }`);
+            console.warn(`school id from the trip ${trip.schoolId}`);
             console.warn(`school id from the callerSchoolId  ${data.callerSchoolId}`);
             return;
         }
@@ -112,7 +112,7 @@ export async function handleLocationPing(data: {
                 timestamp: data.timestamp,
             });
 
-              io.to(`bus:${data.busId}`).emit("location:update", {
+            io.to(`bus:${data.busId}`).emit("location:update", {
                 busId: data.busId,
                 tripId: trip._id,
                 lat: point.lat,
@@ -223,5 +223,54 @@ export async function getLiveBusLocation(req: RoleBasedRequest, res: Response) {
         });
     } catch (error: any) {
         return res.status(500).json({ ok: false, message: error?.message || "Failed to fetch live location" });
+    }
+}
+
+
+
+
+export async function getTripLocationHistory(req: RoleBasedRequest, res: Response) {
+    try {
+        const { tripId, schoolId } = req.params;
+
+
+        if (!schoolId) {
+            return res.status(400).json({
+                ok: false,
+                message: "schoolId is required",
+            });
+        }
+
+        if (!tripId) {
+            return res.status(400).json({
+                ok: false,
+                message: "tripId is required",
+            });
+        }
+
+        const trip = await DailyTripLogModel.findById(tripId);
+        if (!trip) {
+            return res.status(404).json({ message: "Trip not found" });
+        }
+
+        // authorize: same school-scoping pattern you already use in handleLocationPing
+        if (trip.schoolId.toString() !== schoolId) {
+            return res.status(403).json({ message: "Not authorized for this trip" });
+        }
+
+        const route = await LocationLogModel.find({ tripId })
+            .sort({ timestamp: 1 })
+            .select("lat lng speed timestamp -_id");
+
+        return res.status(200).json({
+            tripId,
+            busId: trip.busId,
+            tripStatus: trip.tripStatus,
+            trackedKm: trip.trackedKm,
+            route,
+        });
+    } catch (error: any) {
+        console.error("getTripLocationHistory failed:", error?.message || error);
+        return res.status(500).json({ message: "Failed to fetch location history" });
     }
 }
