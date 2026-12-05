@@ -30,7 +30,7 @@ busRoutes.get("/",
 busRoutes.get("/dropdown/:schoolId",
   
   // multiRoleAuth("administrator", "correspondent"),
-      multiRoleAuth("correspondent", "administrator", "principal", "viceprincipal", "accountant"),
+      multiRoleAuth("correspondent", "administrator", "principal", "viceprincipal", "accountant", "driver"),
 
   
   getAllBusesDropDown);
