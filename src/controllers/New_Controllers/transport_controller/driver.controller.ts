@@ -3,6 +3,10 @@ import mongoose, { Types } from "mongoose";
 import { type IUpload } from "../../../models/New_Model/announcement_model/announcement.model.js";
 import { uploadFileToS3New } from "../../../utils/s4UploadsNew.js";
 import { DriverModel, type IDriverDocument } from "../../../models/New_Model/transport_model/driver.model.js";
+import SchoolModel from "../../../models/New_Model/SchoolModel/schoolModel.model.js";
+import UserModel from "../../../models/New_Model/UserModel/userModel.model.js";
+import bcrypt from 'bcrypt';
+
 // import { DriverModel, IUpload, IDriverDocument } from "./Driver.model";
 // import { uploadFileToS3New, deleteFileFromS3New } from "../utils/s3"; // adjust path to your actual S3 util
 
@@ -84,8 +88,8 @@ export const createDriver = async (req: Request, res: Response) => {
     try {
         const {
             schoolId,
-            name,
-            phone,
+            // name,
+            // phone,
             assignedBusId,
             dateOfBirth,
             joinedDate,
@@ -104,9 +108,9 @@ export const createDriver = async (req: Request, res: Response) => {
             return res.status(400).json({ ok: false, message: "schoolId is required" })
         }
 
-        if (!name) {
-            return res.status(400).json({ ok: false, message: "driver name is required" })
-        }
+        // if (!name) {
+        //     return res.status(400).json({ ok: false, message: "driver name is required" })
+        // }
 
         // parse document metadata (no files yet)
         let documentsPayload: Partial<IDriverDocument>[] = [];
@@ -144,8 +148,8 @@ export const createDriver = async (req: Request, res: Response) => {
 
         const driver = await DriverModel.create({
             schoolId: schoolId,
-            name,
-            phone,
+            // name,
+            // phone,
             assignedBusId: assignedBusId ?? null,
             dateOfBirth: dateOfBirth ?? null,
             joinedDate: joinedDate ?? null,
@@ -163,27 +167,168 @@ export const createDriver = async (req: Request, res: Response) => {
     }
 };
 
+
+// -------- CREATE V1 (User + Driver, linked) ----------
+
+export const createDriverV1 = async (req: Request, res: Response) => {
+    const session = await mongoose.startSession();
+
+    try {
+        const {
+            schoolId,
+            userName,
+            email,
+            phoneNo,
+            password,
+            assignedBusId,
+            dateOfBirth,
+            joinedDate,
+            emergencyContact,
+            address,
+            documents,
+            status
+        } = req.body;
+
+        const files = (req.files as any[]) || [];
+
+        if (!schoolId) {
+            return res.status(400).json({ ok: false, message: "schoolId is required" });
+        }
+
+        if (!userName) {
+            return res.status(400).json({ ok: false, message: "userName is required" });
+        }
+
+        if (!email && !phoneNo) {
+            return res.status(400).json({ ok: false, message: "Either email or phoneNo is required" });
+        }
+
+         if (!password.trim()) {
+            return res.status(400).json({ ok: false, message: "password is required" });
+        }
+
+        const school = await SchoolModel.findById(schoolId);
+        if (!school) {
+            return res.status(400).json({ ok: false, message: "schoolId is not valid" });
+        }
+        const schoolCode = school?.schoolCode || null;
+
+        // duplicate check against User model (email/phoneNo must be unique across users)
+        const duplicateConditions = [];
+        if (email) duplicateConditions.push({ email });
+        if (phoneNo) duplicateConditions.push({ phoneNo });
+
+        const isDuplicate = await UserModel.findOne({ $or: duplicateConditions });
+        if (isDuplicate) {
+            return res.status(400).json({ ok: false, message: "Email or phoneNo is already in use" });
+        }
+
+        // parse + validate document metadata up front (before touching S3 or DB)
+        let documentsPayload: Partial<IDriverDocument>[] = [];
+        if (documents) {
+            documentsPayload = typeof documents === "string" ? JSON.parse(documents) : documents;
+        }
+        assertValidDriverDocuments(documentsPayload);
+
+        // profile photo now belongs to the User model
+        let profileImage: IUpload | null = null;
+        const photoFile = files.find((f) => f.fieldname === "photo");
+        if (photoFile) {
+            profileImage = await buildUpload(photoFile);
+        }
+
+        // build driver documents array with matched files (documents_<index>)
+        const builtDocuments = await Promise.all(
+            documentsPayload.map(async (doc, index) => {
+                const docFiles = files.filter((f) => f.fieldname === `documents_${index}`);
+                const uploadedFiles = docFiles.length ? await Promise.all(docFiles.map(buildUpload)) : [];
+
+                return {
+                    _id: new mongoose.Types.ObjectId(),
+                    documentName: doc.documentName ?? null,
+                    detail: doc.detail ?? null,
+                    expiryDate: doc.expiryDate ?? null,
+                    status: doc.status ?? "valid",
+                    files: uploadedFiles,
+                };
+            })
+        );
+
+             const hashedPassword = await bcrypt.hash(password?.trim(), 10);
+
+        let newUser: any;
+        let newDriver: any;
+
+        await session.withTransaction(async () => {
+            const createdUsers = await UserModel.create([{
+                userName,
+                password: hashedPassword,
+                role: "driver",
+                ...(phoneNo && { phoneNo }),
+                ...(email && { email }),
+                busId: assignedBusId ?? null,
+                schoolCode,
+                schoolId,
+                profileImage
+            }], { session });
+
+            newUser = createdUsers[0];
+
+            const createdDrivers = await DriverModel.create([{
+                schoolId,
+                userId: newUser._id,
+                dateOfBirth: dateOfBirth ?? null,
+                joinedDate: joinedDate ?? null,
+                emergencyContact: emergencyContact ?? null,
+                address: address ?? null,
+                status: status ?? "active",
+                documents: builtDocuments,
+            }], { session });
+
+            newDriver = createdDrivers[0];
+        });
+
+        const userResponse: any = newUser.toObject();
+        delete userResponse.password;
+
+        res.status(201).json({
+            ok: true,
+            data: { user: userResponse, driver: newDriver },
+            message: "Driver created successfully"
+        });
+
+    } catch (error: any) {
+        console.error("Create driver v1 Error:", error);
+        if (error.code === 11000) {
+            return res.status(400).json({ ok: false, message: "duplicate data, please use different email or phone number" });
+        }
+        res.status(500).json({ ok: false, message: error.message });
+    } finally {
+        await session.endSession();
+    }
+};
+
 // ---------- GET ALL (no pagination) ----------
 
 export const getAllDrivers = async (req: Request, res: Response) => {
     try {
         // const { schoolId, status, search } = req.query;
 
-        const { 
-            schoolId, 
-            status, 
-            search, 
-            joinedFrom, 
-            joinedTo, 
-            assignedBusId, 
-            unassigned 
+        const {
+            schoolId,
+            status,
+            search,
+            joinedFrom,
+            joinedTo,
+            assignedBusId,
+            unassigned
         } = req.query;
 
         const filter: any = {};
         if (schoolId) filter.schoolId = schoolId;
         if (status) filter.status = status;
         // if(search) filter.name = search 
-// --- NEW: Joined Date Range Filter ---
+        // --- NEW: Joined Date Range Filter ---
         if (joinedFrom || joinedTo) {
             filter.joinedDate = {};
             if (joinedFrom) filter.joinedDate.$gte = new Date(joinedFrom as string);
@@ -209,7 +354,15 @@ export const getAllDrivers = async (req: Request, res: Response) => {
             ];
         }
         const drivers = await DriverModel.find(filter)
-            .populate("assignedBusId", "_id busNumber registrationNo")
+            // .populate("assignedBusId", "_id busNumber registrationNo")
+            .populate({
+                path: "userId",
+                select: "_id userName phoneNo email busId role schoolId profileImage",
+                populate: {
+                    path: "busId",
+                    select: "_id registrationNo"
+                }
+            })
             .sort({ createdAt: -1 });
 
         res.status(200).json({ ok: true, data: drivers });
@@ -225,8 +378,19 @@ export const getAllDriverDropDown = async (req: Request, res: Response) => {
     try {
         const { schoolId } = req.params;
 
+        // const drivers = await DriverModel.find({ schoolId: schoolId }).select("_id name assignedBusId")
+        //     .populate("userId", "_id userName phoneNo email busId role schoolId profileImage")
+        //     .sort({ createdAt: -1 });
+
         const drivers = await DriverModel.find({ schoolId: schoolId }).select("_id name assignedBusId")
-            .populate("assignedBusId", "_id busNumber")
+            .populate({
+                path: "userId",
+                select: "_id userName phoneNo email busId role schoolId profileImage",
+                populate: {
+                    path: "busId",
+                    select: "_id registrationNo"
+                }
+            })
             .sort({ createdAt: -1 });
 
         res.status(200).json({ ok: true, data: drivers });
@@ -242,10 +406,19 @@ export const getDriverById = async (req: Request, res: Response) => {
     try {
         const { id } = req.params;
 
-        const driver = await DriverModel.findById(id).populate(
-            "assignedBusId",
-            "busNumber registrationNo"
-        );
+        // const driver = await DriverModel.findById(id)
+        //     .populate("userId", "_id userName phoneNo email busId role schoolId profileImage")
+
+        const driver = await DriverModel.findById(id)
+            .populate({
+                path: "userId",
+                select: "_id userName phoneNo email busId role schoolId profileImage",
+                populate: {
+                    path: "busId",
+                    select: "_id registrationNo"
+                }
+            })
+
 
         if (!driver) {
             return res.status(404).json({ ok: false, message: "Driver not found" });
@@ -270,9 +443,9 @@ export const updateDriver = async (req: Request, res: Response) => {
         }
 
         const {
-            name,
-            phone,
-            assignedBusId,
+            // name,
+            // phone,
+            // assignedBusId,
             dateOfBirth,
             joinedDate,
             emergencyContact,
@@ -281,9 +454,9 @@ export const updateDriver = async (req: Request, res: Response) => {
             documents,
         } = req.body;
 
-        if (name !== undefined) driver.name = name;
-        if (phone !== undefined) driver.phone = phone;
-        if (assignedBusId !== undefined) driver.assignedBusId = assignedBusId ?? null;
+        // if (name !== undefined) driver.name = name;
+        // if (phone !== undefined) driver.phone = phone;
+        // if (assignedBusId !== undefined) driver.assignedBusId = assignedBusId ?? null;
         if (dateOfBirth !== undefined) driver.dateOfBirth = dateOfBirth ?? null;
         if (joinedDate !== undefined) driver.joinedDate = joinedDate ?? null;
         if (emergencyContact !== undefined) driver.emergencyContact = emergencyContact ?? null;
@@ -302,7 +475,7 @@ export const updateDriver = async (req: Request, res: Response) => {
             //         console.error("Old photo delete failed (continuing):", err);
             //     }
             // }
-            driver.photo = await buildUpload(photoFile);
+            // driver.photo = await buildUpload(photoFile);
         }
 
         // merge documents metadata + append any newly uploaded files (documents_<index>)
@@ -367,19 +540,48 @@ export const updateDriver = async (req: Request, res: Response) => {
 
 // ---------- DELETE ----------
 
+// export const deleteDriver = async (req: Request, res: Response) => {
+//     try {
+//         const { id } = req.params;
+
+//         const driver = await DriverModel.findByIdAndDelete(id);
+//         if (!driver) {
+//             return res.status(404).json({ ok: false, message: "Driver not found" });
+//         }
+
+//         res.status(200).json({ ok: true, message: "Driver deleted" });
+//     } catch (error: any) {
+//         console.error("Delete driver Error:", error);
+//         res.status(500).json({ ok: false, message: error.message });
+//     }
+// };
+
+
 export const deleteDriver = async (req: Request, res: Response) => {
+    const session = await mongoose.startSession();
+
     try {
         const { id } = req.params;
 
-        const driver = await DriverModel.findByIdAndDelete(id);
+        const driver = await DriverModel.findById(id);
         if (!driver) {
             return res.status(404).json({ ok: false, message: "Driver not found" });
         }
+
+        await session.withTransaction(async () => {
+            await DriverModel.findByIdAndDelete(id, { session });
+
+            if (driver.userId) {
+                await UserModel.findByIdAndDelete(driver.userId, { session });
+            }
+        });
 
         res.status(200).json({ ok: true, message: "Driver deleted" });
     } catch (error: any) {
         console.error("Delete driver Error:", error);
         res.status(500).json({ ok: false, message: error.message });
+    } finally {
+        await session.endSession();
     }
 };
 

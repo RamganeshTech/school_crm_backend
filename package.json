@@ -9,8 +9,9 @@
     "start": "node dist/index.js",
     "build": "tsc",
     "test": "echo \"Error: no test specified\" && exit 1",
-    "migrate:ledger": "tsx src/backfillFinanceLedger.ts"
-  },
+    "migrate:ledger": "tsx src/backfillFinanceLedger.ts",
+    "migrate:jaihind-drivers": "tsx src/migrations/migrateJaiHindDrivers.ts"
+    },
   "dependencies": {
     "@google/genai": "^1.47.0",
     "aws-sdk": "^2.1692.0",

@@ -1,6 +1,6 @@
 import express from "express";
 import { multiRoleAuth } from "../../../middleware/multiRoleRequest.js";
-import { createDriver, deleteDriver, deleteDriverDocumentAttachment, getAllDriverDropDown, getAllDrivers, getDriverById, updateDriver } from "../../../controllers/New_Controllers/transport_controller/driver.controller.js";
+import { createDriver, createDriverV1, deleteDriver, deleteDriverDocumentAttachment, getAllDriverDropDown, getAllDrivers, getDriverById, updateDriver } from "../../../controllers/New_Controllers/transport_controller/driver.controller.js";
 import { upload } from "../../../utils/s4UploadsNew.js";
 
 // import { manageTeacherAssignments } from "../controllers/assignmentController.js"; // Adjust path if needed
@@ -11,11 +11,20 @@ import { upload } from "../../../utils/s4UploadsNew.js";
 
 const driverRoutes = express.Router();
  
+//  not used
 driverRoutes.post(
   "/create",
   multiRoleAuth("administrator", "correspondent", ),
   upload.any(),
   createDriver
+);
+
+
+driverRoutes.post(
+  "/v1/create",
+  multiRoleAuth("administrator", "correspondent", ),
+  upload.any(),
+  createDriverV1
 );
  
 driverRoutes.get("/", 

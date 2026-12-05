@@ -12,6 +12,8 @@ import { createAuditLog } from "../audit_controllers/audit.controllers.js";
 import { archiveData } from "../deleteArchieve_controller/deleteArchieve.controller.js";
 import { transporter } from "../../../services/mail_services/forgotPasswordMail.js";
 import { uploadFileToS3New } from "../../../utils/s4UploadsNew.js";
+import { DriverModel } from "../../../models/New_Model/transport_model/driver.model.js";
+import mongoose from "mongoose";
 
 const JWT_SECRET = process.env.JWT_SECRET! // store in env
 
@@ -207,6 +209,7 @@ export const createUser = async (req: RoleBasedRequest, res: Response) => {
     const newUser = await UserModel.create(userData)
 
 
+
     const userResponse: any = newUser.toObject();
     delete userResponse.password;
 
@@ -247,7 +250,7 @@ export const createUserV1 = async (req: RoleBasedRequest, res: Response) => {
   try {
     let { email, userName, password, phoneNo,
       role, schoolId,
-      isPlatformAdmin = false , busId} = req.body;
+      isPlatformAdmin = false, busId } = req.body;
 
     // Trim whitespace from email and password
     email = email?.trim();
@@ -446,7 +449,7 @@ export const createUserV1 = async (req: RoleBasedRequest, res: Response) => {
       ...(phoneNo && { phoneNo }),
       ...(email && { email }),
 
-      ...(isDriver && {busId}),
+      ...(isDriver && { busId }),
 
       schoolCode: schoolCode,
       schoolId: schoolId,
@@ -457,12 +460,53 @@ export const createUserV1 = async (req: RoleBasedRequest, res: Response) => {
       ...(isPlatformAdmin ? { isPlatformAdmin: true } : {}) // only store if true
     };
 
-    const newUser = await UserModel.create(userData)
+
+    // const newUser = await UserModel.create(userData)
+
+
+    // if (isDriver) {
+    //   await DriverModel.create({
+    //     schoolId,
+    //     userId: newUser._id,
+    //     name: userName,
+    //     phone: phoneNo,
+    //     assignedBusId: busId || null,
+    //     status: "active"
+    //   });
+    // }
+
+
+    // const userResponse: any = newUser.toObject();
+    // delete userResponse.password;
+
+
+
+    const session = await mongoose.startSession();
+    let newUser: any;
+
+    try {
+      await session.withTransaction(async () => {
+        const createdUsers = await UserModel.create([userData], { session });
+        newUser = createdUsers[0];
+
+        if (isDriver) {
+          await DriverModel.create([{
+            schoolId,
+            userId: newUser._id,
+            name: userName,
+            phone: phoneNo,
+            assignedBusId: busId || null,
+            status: "active"
+          }], { session });
+        }
+      });
+    } finally {
+      await session.endSession();
+    }
 
 
     const userResponse: any = newUser.toObject();
     delete userResponse.password;
-
 
     // console.log("newuser", newUser)
 
@@ -657,6 +701,8 @@ export const isAuthenticated = async (req: RoleBasedRequest, res: Response) => {
 
 
 export const deleteUser = async (req: RoleBasedRequest, res: Response) => {
+    const session = await mongoose.startSession();
+
   try {
     const { id } = req.params;
 
@@ -671,7 +717,19 @@ export const deleteUser = async (req: RoleBasedRequest, res: Response) => {
       return res.status(404).json({ ok: false, message: "Platform admin cannot be deleted" });
     }
 
-    const isExist = await UserModel.findByIdAndDelete(id);
+    // const isExist = await UserModel.findByIdAndDelete(id);
+
+
+    let isExist: any;
+
+    await session.withTransaction(async () => {
+      isExist = await UserModel.findByIdAndDelete(id, { session });
+
+      if (isExist?.role === "driver") {
+        await DriverModel.findOneAndDelete({ userId: isExist._id }, { session });
+      }
+    });
+
 
 
 
@@ -869,15 +927,15 @@ export const updateDriverBusId = async (req: RoleBasedRequest, res: Response) =>
 
 
     const { id } = req.params
-   
-    const {busId} =req.body 
+
+    const { busId } = req.body
 
     if (!id) {
       return res.status(404).json({ ok: false, message: "User id not found" });
 
     }
 
-    
+
     if (!busId) {
       return res.status(404).json({ ok: false, message: "busId is Required" });
 
@@ -889,7 +947,7 @@ export const updateDriverBusId = async (req: RoleBasedRequest, res: Response) =>
       return res.status(404).json({ ok: false, message: "User not found" });
     }
 
-    if(user.role !== "driver"){
+    if (user.role !== "driver") {
       return res.status(404).json({ ok: false, message: "User is not allocated for driver role" });
     }
 
@@ -919,50 +977,50 @@ export const updateDriverBusId = async (req: RoleBasedRequest, res: Response) =>
 
 
 
-export const  updateOwnBusId = async (req: RoleBasedRequest, res: Response) =>  {
-    try {
-        const { busId } = req.body;
+export const updateOwnBusId = async (req: RoleBasedRequest, res: Response) => {
+  try {
+    const { busId } = req.body;
 
-          if (!req.user) {
-            return res.status(401).json({ ok: false, message: "Unauthorized" });
-        }
-
-
-        const {_id:userId , role} = req?.user;
-
-        if (!busId) {
-            return res.status(400).json({ ok: false, message: "busId is required" });
-        }
-
-        if(role !== "driver"){
-            return res.status(400).json({ ok: false, message: "only driver role can change the bus" });
-        }
-
-        const user = await UserModel.findByIdAndUpdate(
-            userId,
-            { busId },
-            { new: true }
-        );
-
-        if (!user) {
-            return res.status(404).json({ ok: false, message: "User not found" });
-        }
-
-        await createAuditLog(req, {
-            action: "update",
-            module: "user",
-            targetId: user._id,
-            description: `driver updated own busId (${user._id})`,
-            status: "success",
-        });
-
-        return res.status(200).json({ ok: true, message: "Bus updated successfully", data: user });
-    } catch (error: any) {
-        return res.status(500).json({
-            ok: false,
-            message: error?.message || "Failed to update bus",
-        });
+    if (!req.user) {
+      return res.status(401).json({ ok: false, message: "Unauthorized" });
     }
+
+
+    const { _id: userId, role } = req?.user;
+
+    if (!busId) {
+      return res.status(400).json({ ok: false, message: "busId is required" });
+    }
+
+    if (role !== "driver") {
+      return res.status(400).json({ ok: false, message: "only driver role can change the bus" });
+    }
+
+    const user = await UserModel.findByIdAndUpdate(
+      userId,
+      { busId },
+      { new: true }
+    );
+
+    if (!user) {
+      return res.status(404).json({ ok: false, message: "User not found" });
+    }
+
+    await createAuditLog(req, {
+      action: "update",
+      module: "user",
+      targetId: user._id,
+      description: `driver updated own busId (${user._id})`,
+      status: "success",
+    });
+
+    return res.status(200).json({ ok: true, message: "Bus updated successfully", data: user });
+  } catch (error: any) {
+    return res.status(500).json({
+      ok: false,
+      message: error?.message || "Failed to update bus",
+    });
+  }
 }
 
 
@@ -1115,7 +1173,7 @@ export const assignRolesToUser = async (req: RoleBasedRequest, res: Response) =>
     }
 
 
-    const allowedRoles:IUserRole[] = ["correspondent", "teacher", "principal", "viceprincipal", "administrator", "parent", "accountant", "driver"]
+    const allowedRoles: IUserRole[] = ["correspondent", "teacher", "principal", "viceprincipal", "administrator", "parent", "accountant", "driver"]
 
     // console.log("allowedRoles", allowedRoles)
     if (!allowedRoles.includes(role)) {

@@ -7,17 +7,17 @@ export type DriverDocStatus = "valid" | "expiring_soon" | "expired";
 
 
 export const DRIVER_DOCUMENT_NAMES = [
-  "Driving License",
-  "Badge",
-  "Police Verification",
-  "Medical Certificate",
-  "Aadhar Card",
-  "Other",
+    "Driving License",
+    "Badge",
+    "Police Verification",
+    "Medical Certificate",
+    "Aadhar Card",
+    "Other",
 ] as const;
- 
+
 export type DriverDocumentName = (typeof DRIVER_DOCUMENT_NAMES)[number];
- 
- 
+
+
 export interface IDriverDocument {
     _id: Types.ObjectId
     documentName: string; // e.g. "Driving License", "Badge", "Police Verification", "Medical Certificate"
@@ -65,15 +65,17 @@ export type DriverStatus = "active" | "inactive" | "on_leave";
 export interface IDriver extends Document {
     schoolId: Types.ObjectId; // tenant scoping
 
-    name: string;
-    phone: string;
-    assignedBusId: Types.ObjectId; // ref Bus
+    // name: string;
+    // phone: string;
+    // assignedBusId: Types.ObjectId; // ref Bus
+    userId: Types.ObjectId;
+
 
     dateOfBirth: Date;
     joinedDate: Date;
     emergencyContact: string;
     address: string;
-    photo: IUpload; // file url
+    // photo: IUpload; // file url
 
     documents: IDriverDocument[];
 
@@ -87,15 +89,16 @@ const DriverSchema = new Schema<IDriver>(
     {
         schoolId: { type: Schema.Types.ObjectId, ref: "SchoolModel", required: true },
 
-        name: { type: String, default: null, trim: true },
-        phone: { type: String, default: null, trim: true },
-        assignedBusId: { type: Schema.Types.ObjectId, ref: "BusModel", default: null },
+        // name: { type: String, default: null, trim: true },
+        // phone: { type: String, default: null, trim: true },
+        // assignedBusId: { type: Schema.Types.ObjectId, ref: "BusModel", default: null },
+        userId: { type: Schema.Types.ObjectId, ref: "UserModel", default: null },
 
         dateOfBirth: { type: Date, default: null },
         joinedDate: { type: Date, default: null },
         emergencyContact: { type: String, default: null },
         address: { type: String, default: null },
-        photo: { type: uploadSchema, default: null },
+        // photo: { type: uploadSchema, default: null },
 
         documents: { type: [DriverDocumentSchema], default: [] },
 
