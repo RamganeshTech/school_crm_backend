@@ -557,3 +557,97 @@ export const getDailyTripAnalytics = async (req: RoleBasedRequest, res: Response
         return res.status(500).json({ ok: false, message: "Internal server error" });
     }
 };
+
+
+
+export const getBusTripAnalyticsByBusId = async (req: RoleBasedRequest, res: Response) => {
+    try {
+        const { busId } = req.params;
+
+        if (!busId) {
+            return res.status(400).json({ ok: false, message: "busId is required" });
+        }
+
+        const rangeType = (req.query.rangeType as DateRangeType) || "month";
+        const customStart = req.query.startDate as string | undefined;
+        const customEnd = req.query.endDate as string | undefined;
+
+        let startDate: Date, endDate: Date;
+        try {
+            ({ startDate, endDate } = resolveDateRange(rangeType, customStart, customEnd));
+        } catch (err: any) {
+            return res.status(400).json({ ok: false, message: err.message });
+        }
+
+        const matchStage = {
+            busId: new Types.ObjectId(busId),
+            date: { $gte: startDate, $lte: endDate },
+        };
+
+        // ---- 1. Overall summary for this bus in the range ----
+        const [summary] = await DailyTripLogModel.aggregate([
+            { $match: matchStage },
+            {
+                $group: {
+                    _id: null,
+                    totalKmRun: { $sum: "$kmRun" },
+                    totalTrips: { $sum: 1 },
+                    avgKmPerTrip: { $avg: "$kmRun" },
+                    maxKmInADay: { $max: "$kmRun" },
+                    minKmInADay: { $min: "$kmRun" },
+                },
+            },
+        ]);
+
+        // ---- 2. Daily trend (line/bar chart for day/week/month/custom views) ----
+        const dailyTrend = await DailyTripLogModel.aggregate([
+            { $match: matchStage },
+            {
+                $group: {
+                    _id: { $dateToString: { format: "%Y-%m-%d", date: "$date" } },
+                    totalKmRun: { $sum: "$kmRun" },
+                    totalTrips: { $sum: 1 },
+                },
+            },
+            { $sort: { _id: 1 } },
+            { $project: { _id: 0, date: "$_id", totalKmRun: 1, totalTrips: 1 } },
+        ]);
+
+        // ---- 3. Monthly trend (bar chart for year view) ----
+        const monthlyTrend = await DailyTripLogModel.aggregate([
+            { $match: matchStage },
+            {
+                $group: {
+                    _id: { $dateToString: { format: "%Y-%m", date: "$date" } },
+                    totalKmRun: { $sum: "$kmRun" },
+                    totalTrips: { $sum: 1 },
+                },
+            },
+            { $sort: { _id: 1 } },
+            { $project: { _id: 0, month: "$_id", totalKmRun: 1, totalTrips: 1 } },
+        ]);
+
+        // ---- 4. Bus basic info (for display in the UI) ----
+        const bus = await BusModel.findById(busId).select("busNumber registrationNo");
+
+        return res.status(200).json({
+            ok: true,
+            data: {
+                bus,
+                range: { rangeType, startDate, endDate },
+                summary: summary || {
+                    totalKmRun: 0,
+                    totalTrips: 0,
+                    avgKmPerTrip: 0,
+                    maxKmInADay: 0,
+                    minKmInADay: 0,
+                },
+                dailyTrend,
+                monthlyTrend,
+            },
+        });
+    } catch (error: any) {
+        console.error("getBusTripAnalyticsByBusId error:", error);
+        return res.status(500).json({ ok: false, message: "Internal server error" });
+    }
+};

@@ -75,6 +75,8 @@ import { fileURLToPath } from 'url'
 import { dirname } from 'path'
 import desktopDownloadRoutes from './routes/New_Routes/desktopDownload_routes/desktopDownload.routes.js';
 import locationLogRoutes from './routes/New_Routes/transport_routes/locationLog.routes.js';
+import busAssignmentRoutes from './routes/New_Routes/transport_routes/busAssignment.routes.js';
+import { scheduleAssignmentRevertCron } from './services/cron_services/revertExpiredAssignments.js';
 
 
 
@@ -160,6 +162,8 @@ app.use('/api/transport/fuellog', fuelLogRoutes)
 app.use('/api/transport/bus-route', busStoprouter)
 app.use('/api/transport/location-log', locationLogRoutes)
 
+app.use('/api/transport/bus-assignment', busAssignmentRoutes)
+
 
 app.use('/api/premises', premisesRoutes)
 app.use('/api/eb/logs', ebLogsRoutes)
@@ -214,4 +218,9 @@ connectDB().then(() => {
     server.listen(PORT, () => {
         console.log(`🚀 HTTP & Socket Server running on http://localhost:${PORT}`);
     });
+
+
+    // scheduleFeeStatusRecomputeCron(); // 🌟 registers the 2 AM job
+    scheduleAssignmentRevertCron();   // 🌟 registers the 00:05 job — reverts expired self-switches/substitutes
+
 }).catch(err => console.log(err.message))

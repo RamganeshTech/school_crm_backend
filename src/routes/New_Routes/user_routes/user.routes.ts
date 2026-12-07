@@ -1,5 +1,5 @@
 import express from 'express'
-import { assignRolesToUser, createUser, deleteUser, isAuthenticated, loginUser, logoutUser, updateUser, getParentStudents, createUserV1, requestPasswordReset, resetPassword, updateProfileImg, registerFcmToken, updateDriverBusId, updateOwnBusId } from '../../../controllers/New_Controllers/user_contorllers/user.controllers.js';
+import { assignRolesToUser, createUser, deleteUser, isAuthenticated, loginUser, logoutUser, updateUser, getParentStudents, createUserV1, requestPasswordReset, resetPassword, updateProfileImg, registerFcmToken, updateDriverBusId, updateOwnBusId, updateOwnBusIdV1, getUserDropDownByRole } from '../../../controllers/New_Controllers/user_contorllers/user.controllers.js';
 import { multiRoleAuth } from '../../../middleware/multiRoleRequest.js';
 import { getSingleUser, getUsersBySchool } from '../../../controllers/New_Controllers/user_contorllers/userUtil.controller.js';
 import { upload } from "../../../utils/s4UploadsNew.js";
@@ -42,6 +42,19 @@ userRoutes.put("/driver/update-bus/:id",
 userRoutes.put("/driver-only/update-bus",
     multiRoleAuth("driver"),
     updateOwnBusId);
+
+
+userRoutes.put("/v1/driver-only/update-bus",
+    multiRoleAuth("driver"),
+    updateOwnBusIdV1);
+
+
+    
+userRoutes.get("/drop-down/users/:schoolId/:role",
+    multiRoleAuth("correspondent", "principal","administrator", "viceprincipal"),
+    getUserDropDownByRole);
+
+
 
 
 

@@ -607,3 +607,144 @@ export const getFuelLogAnalytics = async (req: RoleBasedRequest, res: Response) 
     return res.status(500).json({ ok: false, message: "Internal server error" });
   }
 };
+
+
+
+
+export const getBusFuelAnalyticsByBusId = async (req: RoleBasedRequest, res: Response) => {
+    try {
+        const { busId } = req.params;
+
+        if (!busId) {
+            return res.status(400).json({ ok: false, message: "busId is required" });
+        }
+
+        const rangeType = (req.query.rangeType as DateRangeType) || "month";
+        const customStart = req.query.startDate as string | undefined;
+        const customEnd = req.query.endDate as string | undefined;
+
+        let startDate: Date, endDate: Date;
+        try {
+            ({ startDate, endDate } = resolveDateRange(rangeType, customStart, customEnd));
+        } catch (err: any) {
+            return res.status(400).json({ ok: false, message: err.message });
+        }
+
+        const matchStage = {
+            busId: new Types.ObjectId(busId),
+            date: { $gte: startDate, $lte: endDate },
+        };
+
+        // ---- 1. Overall fuel summary for this bus ----
+        const [summary] = await FuelLogModel.aggregate([
+            { $match: matchStage },
+            {
+                $group: {
+                    _id: null,
+                    totalAmountSpent: { $sum: "$totalAmount" },
+                    totalFuelQuantity: { $sum: "$fuelQuantity" },
+                    totalFillUps: { $sum: 1 },
+                    avgPricePerLiter: { $avg: "$pricePerLiter" },
+                },
+            },
+        ]);
+
+        // ---- 2. Fill-up history — every fill-up with cost, quantity, station, payment mode ----
+        const fillUpHistory = await FuelLogModel.find(matchStage)
+            .select("date fuelQuantity pricePerLiter totalAmount fuelStation paymentMode")
+            .sort({ date: -1 });
+
+        // ---- 3. Daily trend (spend + quantity) — for day/week/custom range charts ----
+        const dailyTrend = await FuelLogModel.aggregate([
+            { $match: matchStage },
+            {
+                $group: {
+                    _id: { $dateToString: { format: "%Y-%m-%d", date: "$date" } },
+                    totalAmountSpent: { $sum: "$totalAmount" },
+                    totalFuelQuantity: { $sum: "$fuelQuantity" },
+                    totalFillUps: { $sum: 1 },
+                },
+            },
+            { $sort: { _id: 1 } },
+            { $project: { _id: 0, date: "$_id", totalAmountSpent: 1, totalFuelQuantity: 1, totalFillUps: 1 } },
+        ]);
+
+        // ---- 4. Monthly trend (spend + quantity) — for year-view bar chart ----
+        const monthlyTrend = await FuelLogModel.aggregate([
+            { $match: matchStage },
+            {
+                $group: {
+                    _id: { $dateToString: { format: "%Y-%m", date: "$date" } },
+                    totalAmountSpent: { $sum: "$totalAmount" },
+                    totalFuelQuantity: { $sum: "$fuelQuantity" },
+                    totalFillUps: { $sum: 1 },
+                },
+            },
+            { $sort: { _id: 1 } },
+            { $project: { _id: 0, month: "$_id", totalAmountSpent: 1, totalFuelQuantity: 1, totalFillUps: 1 } },
+        ]);
+
+        // ---- 5. Station-wise breakdown for this bus ----
+        const stationWiseBreakdown = await FuelLogModel.aggregate([
+            { $match: { ...matchStage, fuelStation: { $ne: null } } },
+            {
+                $group: {
+                    _id: "$fuelStation",
+                    totalAmountSpent: { $sum: "$totalAmount" },
+                    totalFillUps: { $sum: 1 },
+                },
+            },
+            { $sort: { totalAmountSpent: -1 } },
+            { $project: { _id: 0, fuelStation: "$_id", totalAmountSpent: 1, totalFillUps: 1 } },
+        ]);
+
+        // ---- 6. Mileage & cost-per-km — join with trip logs for this bus ----
+        const [tripTotal] = await DailyTripLogModel.aggregate([
+            { $match: matchStage },
+            { $group: { _id: null, totalKmRun: { $sum: "$kmRun" } } },
+        ]);
+
+        const totalKmRun = tripTotal?.totalKmRun || 0;
+        const totalFuelQuantity = summary?.totalFuelQuantity || 0;
+        const totalAmountSpent = summary?.totalAmountSpent || 0;
+
+        const mileageKmPerLitre = totalFuelQuantity > 0 ? +(totalKmRun / totalFuelQuantity).toFixed(2) : null;
+        const costPerKm = totalKmRun > 0 ? +(totalAmountSpent / totalKmRun).toFixed(2) : null;
+
+        // ---- 7. Daily averages ----
+        const diffTime = Math.abs(endDate.getTime() - startDate.getTime());
+        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) || 1;
+
+        const avgDailyCost = +(totalAmountSpent / diffDays).toFixed(2);
+        const avgDailyConsumption = +(totalFuelQuantity / diffDays).toFixed(2);
+
+        // ---- 8. Bus basic info ----
+        const bus = await BusModel.findById(busId).select("busNumber registrationNo");
+
+        return res.status(200).json({
+            ok: true,
+            data: {
+                bus,
+                range: { rangeType, startDate, endDate },
+                summary: {
+                    totalAmountSpent,
+                    totalFuelQuantity,
+                    totalFillUps: summary?.totalFillUps || 0,
+                    avgPricePerLiter: summary?.avgPricePerLiter ? +summary.avgPricePerLiter.toFixed(2) : 0,
+                    avgDailyCost,
+                    avgDailyConsumption,
+                    totalKmRun,
+                    mileageKmPerLitre,
+                    costPerKm,
+                },
+                fillUpHistory,
+                dailyTrend,
+                monthlyTrend,
+                stationWiseBreakdown,
+            },
+        });
+    } catch (error: any) {
+        console.error("getBusFuelAnalyticsByBusId error:", error);
+        return res.status(500).json({ ok: false, message: "Internal server error" });
+    }
+};

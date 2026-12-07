@@ -32,6 +32,7 @@ driverRoutes.get("/",
     multiRoleAuth("correspondent", "administrator", "principal", "viceprincipal", "accountant"),
 
   getAllDrivers);
+  
 driverRoutes.get("/dropdown/:schoolId", 
   // multiRoleAuth("administrator", "correspondent"),
     multiRoleAuth("correspondent", "administrator", "principal", "viceprincipal", "accountant"),
@@ -41,9 +42,7 @@ driverRoutes.get("/dropdown/:schoolId",
 driverRoutes.get("/:id",
   
   // multiRoleAuth("administrator", "correspondent"), 
-    multiRoleAuth("correspondent", "administrator", "principal", "viceprincipal", "accountant"),
-
-  
+    multiRoleAuth("correspondent", "administrator", "principal", "viceprincipal", "accountant"),  
   getDriverById);
  
 driverRoutes.put(
