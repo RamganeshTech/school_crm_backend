@@ -77,6 +77,9 @@ import desktopDownloadRoutes from './routes/New_Routes/desktopDownload_routes/de
 import locationLogRoutes from './routes/New_Routes/transport_routes/locationLog.routes.js';
 import busAssignmentRoutes from './routes/New_Routes/transport_routes/busAssignment.routes.js';
 import { scheduleAssignmentRevertCron } from './services/cron_services/revertExpiredAssignments.js';
+import geofenceRoutes from './routes/New_Routes/transport_routes/geoFences.routes.js';
+import transportDetectionRoutes from './routes/New_Routes/transport_routes/transportDetection.routes.js';
+import fleetIntelligenceRoutes from './routes/New_Routes/transport_routes/fleetIntelligence.routes.js';
 
 
 
@@ -163,6 +166,9 @@ app.use('/api/transport/bus-route', busStoprouter)
 app.use('/api/transport/location-log', locationLogRoutes)
 
 app.use('/api/transport/bus-assignment', busAssignmentRoutes)
+app.use('/api/transport/geofence', geofenceRoutes)
+app.use('/api/transport/transport-detection', transportDetectionRoutes)
+app.use('/api/transport/fleet-intelligence', fleetIntelligenceRoutes)
 
 
 app.use('/api/premises', premisesRoutes)

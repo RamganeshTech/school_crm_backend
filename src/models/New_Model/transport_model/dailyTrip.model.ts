@@ -6,6 +6,7 @@ export interface IDailyTripLog extends Document {
     date: Date;
     dailyLogNo: string
     enteredBy: Types.ObjectId;
+    driverId: Types.ObjectId;
     openingOdometer: number;
     closingOdometer: number;
     kmRun: number;
@@ -55,6 +56,7 @@ const dailyTripLogSchema = new Schema<IDailyTripLog>(
             type: Date,
             default: null,
         },
+        driverId: {type:Schema.Types.ObjectId, ref: "UserModel", default: null, },
         enteredBy: { type: Schema.Types.ObjectId, ref: "UserModel", default: null, },
         openingOdometer: { type: Number, default: null, },
         closingOdometer: { type: Number, default: null, },
