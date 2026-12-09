@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { multiRoleAuth } from "../../../middleware/multiRoleRequest.js";
-import { getDetectionConfig, resetDetectionConfigToDefaults, updateDetectionConfig } from "../../../controllers/New_Controllers/transport_controller/transportDetection.controller.js";
+import { getDetectionConfig, resetDetectionConfigToDefaults, updateDetectionConfig } from "../../../controllers/New_Controllers/transport_controller/transportDetectionThreshold.controller.js";
 
 
 const transportDetectionRoutes = Router();

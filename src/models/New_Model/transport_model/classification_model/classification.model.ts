@@ -1,4 +1,5 @@
 import { Schema, model, Types, Model } from 'mongoose';
+import type { IUserRole } from '../../UserModel/userModel.model.js';
 
 /**
  * Classifications module
@@ -11,7 +12,7 @@ import { Schema, model, Types, Model } from 'mongoose';
 
 export type ClassificationSeverity = 'low' | 'medium' | 'high';
 export type ClassificationStatus = 'open' | 'resolved' | 'escalated' | 'voided';
-export type ClassificationRole = 'admin' | 'principal' | 'correspondent';
+export type ClassificationRole = Extract<IUserRole , "correspondent" | "principal" | "viceprincipal" | "administrator" | null>
 export type ClassificationRefModel =
     | 'DailyTripLogModel'
     | 'FuelLogModel'
@@ -62,7 +63,7 @@ export interface IClassificationQuestion {
     category?: string; // 'bus_phone_mismatch' | 'break_overrun' | 'duplicate_trip'
     // | 'fuel_mismatch' | 'odometer_gap' | 'gate_mismatch' | ...
     severity?: ClassificationSeverity;
-    routedRole?: ClassificationRole;
+    routedRole?: ClassificationRole[];
     refModel?: ClassificationRefModel;
     refId?: Types.ObjectId; // the trip / fuel log / assignment this question is about
     secondaryRefIds?: Types.ObjectId[]; // e.g. the other trip in a duplicate-trip pair
@@ -136,7 +137,7 @@ const ClassificationQuestionSchema = new Schema<IClassificationQuestion, IClassi
         schoolId: { type: Schema.Types.ObjectId, ref: 'SchoolModel', required: true, index: true },
         category: { type: String, index: true },
         severity: { type: String, enum: ['low', 'medium', 'high'] },
-        routedRole: { type: String, enum: ['admin', 'principal', 'correspondent'], index: true },
+        routedRole: { type: [String], enum: ['administrator', "viceprincipal", 'principal', 'correspondent'], index: true },
         refModel: {
             type: String,
             enum: ['DailyTripLogModel', 'FuelLogModel', 'AssignmentModel', 'GateCheckModel'],

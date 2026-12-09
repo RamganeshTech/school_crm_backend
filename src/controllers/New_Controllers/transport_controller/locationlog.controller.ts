@@ -4,7 +4,7 @@ import { DailyTripLogModel } from "../../../models/New_Model/transport_model/dai
 import { createAuditLog } from "../audit_controllers/audit.controllers.js";
 import { LocationLogModel } from "../../../models/New_Model/transport_model/locationLog.model.js";
 import { getIO } from "../../../config/socket.js";
-import { TransportDetectionConfigModel } from "../../../models/New_Model/transport_model/transportDetection.model.js";
+import { runTripAnomalyAnalysis } from "./classification_controller/classification.controller.js";
 
 export async function startTrip(req: RoleBasedRequest, res: Response) {
     try {
@@ -23,7 +23,7 @@ export async function startTrip(req: RoleBasedRequest, res: Response) {
             driverId: enteredBy,
             academicYear,
             date: new Date(),
-            notes:"created by the driver",
+            notes: "created by the driver",
             tripStatus: "ongoing",
             tripStartedAt: new Date(),
             trackedKm: 0,
@@ -37,7 +37,7 @@ export async function startTrip(req: RoleBasedRequest, res: Response) {
             status: "success",
         });
 
-        return res.status(201).json({ ok:true, tripId: trip._id, message: "daily trip log created successfully, and tripid is returned" });
+        return res.status(201).json({ ok: true, tripId: trip._id, message: "daily trip log created successfully, and tripid is returned" });
     } catch (error: any) {
         return res.status(500).json({
             ok: false,
@@ -147,6 +147,11 @@ export async function endTrip(req: RoleBasedRequest, res: Response) {
             return res.status(404).json({ ok: false, message: "Trip not found" });
         }
 
+
+
+        await runTripAnomalyAnalysis(trip._id);
+
+
         await createAuditLog(req, {
             action: "update",
             module: "dailyTripLog",
@@ -164,55 +169,6 @@ export async function endTrip(req: RoleBasedRequest, res: Response) {
     }
 }
 
-// export async function endTrip(req: RoleBasedRequest, res: Response) {
-//     try {
-//         const trip = await DailyTripLogModel.findById(req.params.tripId);
-
-//         if (!trip) {
-//             return res.status(404).json({ ok: false, message: "Trip not found" });
-//         }
-
-//         if (trip.tripStatus !== "ongoing") {
-//             return res.status(409).json({ ok: false, message: "Trip is already completed" });
-//         }
-
-//         trip.tripStatus = "completed";
-//         trip.tripEndedAt = new Date();
-//         trip.trackedKm = Number((trip.trackedKm || 0).toFixed(2));
-
-//         // Only runs if an odometer reading was actually entered — most trips
-//         // are GPS-only per the driver-tracker flow, so this stays null for them.
-//         if (trip.openingOdometer != null && trip.closingOdometer != null) {
-//             trip.kmRun = trip.closingOdometer - trip.openingOdometer;
-
-//             const detectionConfig = await TransportDetectionConfigModel.getOrCreateForSchool(
-//                 trip.schoolId.toString()
-//             );
-//             const gapPct = detectionConfig.thresholds.odometerGpsGapPct;
-
-//             const gap = Math.abs(trip.kmRun - trip.trackedKm);
-//             const base = Math.max(trip.trackedKm, 1); // avoid divide-by-zero on very short trips
-//             trip.kmDiscrepancyFlag = (gap / base) * 100 > gapPct;
-//         }
-
-//         await trip.save();
-
-//         await createAuditLog(req, {
-//             action: "update",
-//             module: "dailyTripLog",
-//             targetId: trip._id,
-//             description: `daily trip log ended (${trip._id})`,
-//             status: "success",
-//         });
-
-//         return res.status(200).json({ ok: true, trip });
-//     } catch (error: any) {
-//         return res.status(500).json({
-//             ok: false,
-//             message: error?.message || "Failed to end daily trip log",
-//         });
-//     }
-// }
 
 export async function updateOdometer(req: RoleBasedRequest, res: Response) {
     try {
@@ -317,12 +273,13 @@ export async function getTripLocationHistory(req: RoleBasedRequest, res: Respons
             .select("lat lng speed timestamp -_id");
 
         return res.status(200).json({
-            ok:true,
-            data:{tripId,
-            busId: trip.busId,
-            tripStatus: trip.tripStatus,
-            trackedKm: trip.trackedKm,
-            route
+            ok: true,
+            data: {
+                tripId,
+                busId: trip.busId,
+                tripStatus: trip.tripStatus,
+                trackedKm: trip.trackedKm,
+                route
             }
         });
     } catch (error: any) {

@@ -78,8 +78,11 @@ import locationLogRoutes from './routes/New_Routes/transport_routes/locationLog.
 import busAssignmentRoutes from './routes/New_Routes/transport_routes/busAssignment.routes.js';
 import { scheduleAssignmentRevertCron } from './services/cron_services/revertExpiredAssignments.js';
 import geofenceRoutes from './routes/New_Routes/transport_routes/geoFences.routes.js';
-import transportDetectionRoutes from './routes/New_Routes/transport_routes/transportDetection.routes.js';
+import transportDetectionRoutes from './routes/New_Routes/transport_routes/transportDetectionThreshold.routes.js';
 import fleetIntelligenceRoutes from './routes/New_Routes/transport_routes/fleetIntelligence.routes.js';
+import classficationRoutes from './routes/New_Routes/transport_routes/classification.routes.js';
+import transportDetectionRuleRoutes from './routes/New_Routes/transport_routes/transportDetectionRule.routes.js';
+import aiFleetReportRoutes from './routes/New_Routes/transport_routes/aiFleetreport.routes.js';
 
 
 
@@ -169,6 +172,9 @@ app.use('/api/transport/bus-assignment', busAssignmentRoutes)
 app.use('/api/transport/geofence', geofenceRoutes)
 app.use('/api/transport/transport-detection', transportDetectionRoutes)
 app.use('/api/transport/fleet-intelligence', fleetIntelligenceRoutes)
+app.use('/api/transport/classification', classficationRoutes)
+app.use('/api/transport/transport-detection-rule', transportDetectionRuleRoutes)
+app.use('/api/transport/ai-fleet-reports', aiFleetReportRoutes)
 
 
 app.use('/api/premises', premisesRoutes)

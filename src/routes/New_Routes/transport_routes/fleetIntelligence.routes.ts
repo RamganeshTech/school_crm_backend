@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { multiRoleAuth } from "../../../middleware/multiRoleRequest.js";
-import { getFleetKpis, getFleetWatchlist, getKmComparisonSummary, getKmDiscrepancyReport } from "../../../controllers/New_Controllers/transport_controller/fleetInterlligence.controller.js";
+import { getFleetKpis, getFleetWatchlist, getFleetWatchlistV1, getFuelEfficiency, getKmComparisonSummary, getKmDiscrepancyReport } from "../../../controllers/New_Controllers/transport_controller/fleetInterlligence.controller.js";
 
 const fleetIntelligenceRoutes = Router();
 
@@ -28,5 +28,21 @@ fleetIntelligenceRoutes.get(
     multiRoleAuth("correspondent", "administrator", "principal", "viceprincipal"),
     getFleetWatchlist
 );
+
+
+
+fleetIntelligenceRoutes.get(
+    "/v1/watchlist",
+    multiRoleAuth("correspondent", "administrator", "principal", "viceprincipal"),
+    getFleetWatchlistV1
+);
+
+
+fleetIntelligenceRoutes.get(
+    "/fuel-efficiency",
+    multiRoleAuth("correspondent", "administrator", "principal", "viceprincipal"),
+    getFuelEfficiency
+);
+
 
 export default fleetIntelligenceRoutes;

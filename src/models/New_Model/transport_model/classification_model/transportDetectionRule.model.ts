@@ -53,7 +53,7 @@ const DetectionRuleSchema = new Schema<IDetectionRule, IDetectionRuleModel>(
             pattern: { type: Schema.Types.Mixed },
         },
         outcome: { type: String },
-        createdFromQuestionId: { type: Schema.Types.ObjectId, ref: 'ClassificationQuestionModel' },
+        createdFromQuestionId: { type: Schema.Types.ObjectId, ref: 'ClassificationModel' },
         createdBy: { type: Schema.Types.ObjectId, ref: 'UserModel' },
         configVersionAtCreation: { type: Number },
         hits: { type: Number, default: 0 },

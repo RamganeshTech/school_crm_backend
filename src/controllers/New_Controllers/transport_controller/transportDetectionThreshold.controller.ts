@@ -1,13 +1,13 @@
-import {  type Response, type NextFunction } from "express";
+import { type Response, type NextFunction } from "express";
 import { Types } from "mongoose";
-import { DEFAULT_MISUSE_WEIGHTS, DEFAULT_THRESHOLDS, TransportDetectionConfigModel, type IMisuseWeights, type IThresholds } from "../../../models/New_Model/transport_model/transportDetection.model.js";
+import { DEFAULT_MISUSE_WEIGHTS, DEFAULT_THRESHOLDS, TransportDetectionConfigModel, type IMisuseWeights, type IThresholds } from "../../../models/New_Model/transport_model/transportDetectionThreshold.model.js";
 import type { RoleBasedRequest } from "../../../utils/types.js";
 
 // NOTE: adjust these two lines to however schoolId / userId are actually
 // attached to the authenticated request in this project (req.user, req.school,
 // a decoded JWT payload, etc.) — placeholders until I see your auth middleware.
-const getSchoolId = (req:RoleBasedRequest): string | undefined => (req as any).user?.schoolId;
-const getUserId = (req:RoleBasedRequest): string | undefined => (req as any).user?._id;
+const getSchoolId = (req: RoleBasedRequest): string | undefined => (req as any).user?.schoolId;
+const getUserId = (req: RoleBasedRequest): string | undefined => (req as any).user?._id;
 
 // Builds a { "thresholds.key": { from, to } } diff for only the keys that
 // actually changed, so history entries don't record no-op "updates".
@@ -27,7 +27,7 @@ function diffObject<T extends object>(
     return diff;
 }
 
-export const getDetectionConfig = async (req:RoleBasedRequest, res: Response, next: NextFunction) => {
+export const getDetectionConfig = async (req: RoleBasedRequest, res: Response, next: NextFunction) => {
     try {
         const schoolId = getSchoolId(req);
         if (!schoolId || !Types.ObjectId.isValid(schoolId)) {
@@ -42,7 +42,7 @@ export const getDetectionConfig = async (req:RoleBasedRequest, res: Response, ne
 };
 
 
-export const updateDetectionConfig = async (req:RoleBasedRequest, res: Response, next: NextFunction) => {
+export const updateDetectionConfig = async (req: RoleBasedRequest, res: Response, next: NextFunction) => {
     try {
         const schoolId = getSchoolId(req);
         const userId = getUserId(req);
@@ -101,7 +101,7 @@ export const updateDetectionConfig = async (req:RoleBasedRequest, res: Response,
     }
 };
 
-export const resetDetectionConfigToDefaults = async (req:RoleBasedRequest, res: Response, next: NextFunction) => {
+export const resetDetectionConfigToDefaults = async (req: RoleBasedRequest, res: Response, next: NextFunction) => {
     try {
         const schoolId = getSchoolId(req);
         const userId = getUserId(req);
