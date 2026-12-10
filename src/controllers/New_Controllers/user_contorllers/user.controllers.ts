@@ -14,7 +14,7 @@ import { archiveData } from "../deleteArchieve_controller/deleteArchieve.control
 import { transporter } from "../../../services/mail_services/forgotPasswordMail.js";
 import { uploadFileToS3New } from "../../../utils/s4UploadsNew.js";
 import { DriverModel } from "../../../models/New_Model/transport_model/driver.model.js";
-import mongoose , {Types} from "mongoose";
+import mongoose, { Types } from "mongoose";
 import { BusModel } from "../../../models/New_Model/transport_model/bus.model.js";
 import { nextMidnightIST } from "../transport_controller/busAssignment.controller.js";
 import { BusAssignmentModel } from "../../../models/New_Model/transport_model/busAssignment.model.js";
@@ -609,6 +609,7 @@ export const loginUser = async (req: RoleBasedRequest, res: Response) => {
         phoneNo: user.phoneNo,
         role: user.role,
         busId: user?.busId || null,
+        lastGeofenceEventAt: user?.lastGeofenceEventAt,
         isPlatformAdmin: user.isPlatformAdmin || false,
         profileImage: user.profileImage,
         studentId: user?.studentId || [],
@@ -673,7 +674,7 @@ export const isAuthenticated = async (req: RoleBasedRequest, res: Response) => {
     let busAssignmentType: "default" | "self_switch" | "substitute" | "unassigned" = busId ? "default" : "unassigned";
 
 
-     if (isExist.role === "driver") {
+    if (isExist.role === "driver") {
       const effective = await resolveEffectiveBusForUser(
         isExist.schoolId as Types.ObjectId,
         isExist._id as Types.ObjectId,
@@ -691,6 +692,7 @@ export const isAuthenticated = async (req: RoleBasedRequest, res: Response) => {
       // busId: isExist?.busId || null,
       busId,            // now today's actual bus, not just the default
       busAssignmentType,   // "default" | "self_switch" | "substitute" | "unassigned" — use this to show a "Substitute today" badge
+      lastGeofenceEventAt: isExist?.lastGeofenceEventAt,
       phoneNo: isExist.phoneNo,
       userName: isExist.userName,
       isAuthenticated: true,
@@ -723,7 +725,7 @@ export const isAuthenticated = async (req: RoleBasedRequest, res: Response) => {
 
 
 export const deleteUser = async (req: RoleBasedRequest, res: Response) => {
-    const session = await mongoose.startSession();
+  const session = await mongoose.startSession();
 
   try {
     const { id } = req.params;
@@ -1109,124 +1111,124 @@ export const updateOwnBusIdV1 = async (req: RoleBasedRequest, res: Response) => 
 
 
 export const getUserDropDownByRole = async (req: RoleBasedRequest, res: Response): Promise<any> => {
-    try {
-        // 1. Get School ID
-        // If the user is logged in (Principal/Admin), use their schoolId.
-        // If a Platform Admin is querying, they might pass it in query params.
-        const schoolId = req.params.schoolId!
+  try {
+    // 1. Get School ID
+    // If the user is logged in (Principal/Admin), use their schoolId.
+    // If a Platform Admin is querying, they might pass it in query params.
+    const schoolId = req.params.schoolId!
 
-        const role = req.params.role as IUserRole | "all"
+    const role = req.params.role as IUserRole | "all"
 
-        const allowedRoles: IUserRole[] = ["correspondent", "teacher", "principal", "viceprincipal", "administrator", "parent", "accountant", "driver"]
-        // if (role === "all") {
+    const allowedRoles: IUserRole[] = ["correspondent", "teacher", "principal", "viceprincipal", "administrator", "parent", "accountant", "driver"]
+    // if (role === "all") {
 
-        //     if (!allowedRoles.includes(role)) {
-        //         return res.status(400).json({ ok: false, message: `role not allowed, only ${allowedRoles.join(", ")} are allowed` });
-        //     }
-        // }
-
-
-        if (!schoolId) {
-            return res.status(400).json({ ok: false, message: "School ID is required" });
-        }
-
-        if (!mongoose.Types.ObjectId.isValid(schoolId as string)) {
-            return res.status(400).json({ ok: false, message: "Invalid School ID format" });
-        }
-
-        // 2. Build the Query Object
+    //     if (!allowedRoles.includes(role)) {
+    //         return res.status(400).json({ ok: false, message: `role not allowed, only ${allowedRoles.join(", ")} are allowed` });
+    //     }
+    // }
 
 
-        if (role === "all") {
-            // LOGIC: If "all", find users whose role matches ANY of the allowed roles
-            // We use case-insensitive Regex for every role in the list to be safe
-            //   const regexRoles = allowedRoles.map(r => new RegExp(`^${r}$`, "i"));
-
-            const users = await UserModel.find({
-                schoolId: schoolId,
-            })
-                .select("-password -__v") // Exclude password and internal version key
-                .sort({ userName: 1 });   // Sort alphabetically by name
-
-
-            // after `.sort({ userName: 1 })` and before the return, for both branches (role === "all" and the specific-role branch):
-            const drivers = users.filter((u) => u.role === "driver");
-            let effectiveByUserId = new Map<string, EffectiveBusAssignment>();
-            if (drivers.length) {
-                effectiveByUserId = await resolveEffectiveBusesForUsers(
-                    new mongoose.Types.ObjectId(schoolId as string),
-                    drivers.map((d) => ({ _id: d._id as mongoose.Types.ObjectId, busId: d.busId as mongoose.Types.ObjectId | null }))
-                );
-            }
-
-            const data = users.map((u) => {
-                if (u.role !== "driver") return u;
-                const effective = effectiveByUserId.get(String(u._id));
-                return {
-                    ...u.toObject(),
-                    busId: effective ? effective.busId : u.busId, // today's actual bus
-                    assignmentType: effective?.assignmentType ?? (u.busId ? "default" : "unassigned"),
-                };
-            });
-
-            return res.status(200).json({ ok: true, count: data.length, data });
-
-
-            // return res.status(200).json({
-            //     ok: true,
-            //     count: users.length,
-            //     data: users,
-            // });
-
-
-        }
-
-
-
-        if (!allowedRoles.includes(role)) {
-            return res.status(400).json({ ok: false, message: `role not allowed, only ${allowedRoles.join(", ")} and "all" are allowed` });
-        }
-
-        // 2. Query
-        const users = await UserModel.find({
-            schoolId: schoolId,
-            role: role,
-        })
-            .select("-password -__v") // Exclude password and internal version key
-            .sort({ userName: 1 });   // Sort alphabetically by name
-
-        // after `.sort({ userName: 1 })` and before the return, for both branches (role === "all" and the specific-role branch):
-        const drivers = users.filter((u) => u.role === "driver");
-        let effectiveByUserId = new Map<string, EffectiveBusAssignment>();
-        if (drivers.length) {
-            effectiveByUserId = await resolveEffectiveBusesForUsers(
-                new mongoose.Types.ObjectId(schoolId as string),
-                drivers.map((d) => ({ _id: d._id as mongoose.Types.ObjectId, busId: d.busId as mongoose.Types.ObjectId | null }))
-            );
-        }
-
-        const data = users.map((u) => {
-            if (u.role !== "driver") return u;
-            const effective = effectiveByUserId.get(String(u._id));
-            return {
-                ...u.toObject(),
-                busId: effective ? effective.busId : u.busId, // today's actual bus
-                assignmentType: effective?.assignmentType ?? (u.busId ? "default" : "unassigned"),
-            };
-        });
-
-        return res.status(200).json({ ok: true,  data });
-
-        // return res.status(200).json({
-        //     ok: true,
-        //     count: users.length,
-        //     data: users,
-        // });
-
-    } catch (error: any) {
-        console.error("Get users Error:", error);
-        return res.status(500).json({ ok: false, message: "Internal server error", error: error.message });
+    if (!schoolId) {
+      return res.status(400).json({ ok: false, message: "School ID is required" });
     }
+
+    if (!mongoose.Types.ObjectId.isValid(schoolId as string)) {
+      return res.status(400).json({ ok: false, message: "Invalid School ID format" });
+    }
+
+    // 2. Build the Query Object
+
+
+    if (role === "all") {
+      // LOGIC: If "all", find users whose role matches ANY of the allowed roles
+      // We use case-insensitive Regex for every role in the list to be safe
+      //   const regexRoles = allowedRoles.map(r => new RegExp(`^${r}$`, "i"));
+
+      const users = await UserModel.find({
+        schoolId: schoolId,
+      })
+        .select("-password -__v") // Exclude password and internal version key
+        .sort({ userName: 1 });   // Sort alphabetically by name
+
+
+      // after `.sort({ userName: 1 })` and before the return, for both branches (role === "all" and the specific-role branch):
+      const drivers = users.filter((u) => u.role === "driver");
+      let effectiveByUserId = new Map<string, EffectiveBusAssignment>();
+      if (drivers.length) {
+        effectiveByUserId = await resolveEffectiveBusesForUsers(
+          new mongoose.Types.ObjectId(schoolId as string),
+          drivers.map((d) => ({ _id: d._id as mongoose.Types.ObjectId, busId: d.busId as mongoose.Types.ObjectId | null }))
+        );
+      }
+
+      const data = users.map((u) => {
+        if (u.role !== "driver") return u;
+        const effective = effectiveByUserId.get(String(u._id));
+        return {
+          ...u.toObject(),
+          busId: effective ? effective.busId : u.busId, // today's actual bus
+          assignmentType: effective?.assignmentType ?? (u.busId ? "default" : "unassigned"),
+        };
+      });
+
+      return res.status(200).json({ ok: true, count: data.length, data });
+
+
+      // return res.status(200).json({
+      //     ok: true,
+      //     count: users.length,
+      //     data: users,
+      // });
+
+
+    }
+
+
+
+    if (!allowedRoles.includes(role)) {
+      return res.status(400).json({ ok: false, message: `role not allowed, only ${allowedRoles.join(", ")} and "all" are allowed` });
+    }
+
+    // 2. Query
+    const users = await UserModel.find({
+      schoolId: schoolId,
+      role: role,
+    })
+      .select("-password -__v") // Exclude password and internal version key
+      .sort({ userName: 1 });   // Sort alphabetically by name
+
+    // after `.sort({ userName: 1 })` and before the return, for both branches (role === "all" and the specific-role branch):
+    const drivers = users.filter((u) => u.role === "driver");
+    let effectiveByUserId = new Map<string, EffectiveBusAssignment>();
+    if (drivers.length) {
+      effectiveByUserId = await resolveEffectiveBusesForUsers(
+        new mongoose.Types.ObjectId(schoolId as string),
+        drivers.map((d) => ({ _id: d._id as mongoose.Types.ObjectId, busId: d.busId as mongoose.Types.ObjectId | null }))
+      );
+    }
+
+    const data = users.map((u) => {
+      if (u.role !== "driver") return u;
+      const effective = effectiveByUserId.get(String(u._id));
+      return {
+        ...u.toObject(),
+        busId: effective ? effective.busId : u.busId, // today's actual bus
+        assignmentType: effective?.assignmentType ?? (u.busId ? "default" : "unassigned"),
+      };
+    });
+
+    return res.status(200).json({ ok: true, data });
+
+    // return res.status(200).json({
+    //     ok: true,
+    //     count: users.length,
+    //     data: users,
+    // });
+
+  } catch (error: any) {
+    console.error("Get users Error:", error);
+    return res.status(500).json({ ok: false, message: "Internal server error", error: error.message });
+  }
 };
 
 

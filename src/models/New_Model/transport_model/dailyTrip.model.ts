@@ -29,6 +29,9 @@ export interface IDailyTripLog extends Document {
         timestamp: Date;
     };
 
+    startSource: string
+    endSource: string
+
 
 
     academicYear: string;
@@ -56,7 +59,7 @@ const dailyTripLogSchema = new Schema<IDailyTripLog>(
             type: Date,
             default: null,
         },
-        driverId: {type:Schema.Types.ObjectId, ref: "UserModel", default: null, },
+        driverId: { type: Schema.Types.ObjectId, ref: "UserModel", default: null, },
         enteredBy: { type: Schema.Types.ObjectId, ref: "UserModel", default: null, },
         openingOdometer: { type: Number, default: null, },
         closingOdometer: { type: Number, default: null, },
@@ -79,6 +82,9 @@ const dailyTripLogSchema = new Schema<IDailyTripLog>(
             speed: Number,
             timestamp: Date,
         },
+
+        startSource: { type: String, enum: ['manual', 'auto_geofence'], default: 'manual' },
+        endSource: { type: String, enum: ['manual', 'auto_geofence'], default: 'manual' },
 
 
 

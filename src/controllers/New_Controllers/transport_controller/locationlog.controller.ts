@@ -1,3 +1,4 @@
+import { Types } from "mongoose";
 import type { Response } from "express";
 import type { RoleBasedRequest } from "../../../utils/types.js";
 import { DailyTripLogModel } from "../../../models/New_Model/transport_model/dailyTrip.model.js";
@@ -5,50 +6,13 @@ import { createAuditLog } from "../audit_controllers/audit.controllers.js";
 import { LocationLogModel } from "../../../models/New_Model/transport_model/locationLog.model.js";
 import { getIO } from "../../../config/socket.js";
 import { runTripAnomalyAnalysis } from "./classification_controller/classification.controller.js";
+import UserModel from "../../../models/New_Model/UserModel/userModel.model.js";
 
-export async function startTrip(req: RoleBasedRequest, res: Response) {
-    try {
-        const { schoolId, busId, enteredBy, academicYear } = req.body;
-
-        // optional: block a second open trip for the same bus
-        const existing = await DailyTripLogModel.findOne({ busId, tripStatus: "ongoing" });
-        if (existing) {
-            return res.status(409).json({ message: "This bus already has an ongoing trip", tripId: existing._id });
-        }
-
-        const trip = await DailyTripLogModel.create({
-            schoolId,
-            busId,
-            enteredBy,
-            driverId: enteredBy,
-            academicYear,
-            date: new Date(),
-            notes: "created by the driver",
-            tripStatus: "ongoing",
-            tripStartedAt: new Date(),
-            trackedKm: 0,
-        });
-
-        await createAuditLog(req, {
-            action: "create",
-            module: "dailyTripLog",
-            targetId: trip._id,
-            description: `daily trip log created by location tracking (${trip._id})`,
-            status: "success",
-        });
-
-        return res.status(201).json({ ok: true, tripId: trip._id, message: "daily trip log created successfully, and tripid is returned" });
-    } catch (error: any) {
-        return res.status(500).json({
-            ok: false,
-            message: error?.message || "Failed to create daily trip log",
-        });
-
-    }
-}
 
 const MIN_ACCURACY_METERS = 50;
 const MIN_MOVE_METERS = 15;
+const DEDUPE_WINDOW_MS = 2 * 60 * 1000;
+
 
 function haversineKm(p1: { lat: number; lng: number }, p2: { lat: number; lng: number }) {
     const R = 6371;
@@ -135,38 +99,200 @@ export async function handleLocationPing(data: {
     }
 }
 
+
+// export async function startTrip(req: RoleBasedRequest, res: Response) {
+//     try {
+//         const { schoolId, busId, enteredBy, academicYear } = req.body;
+
+//         // optional: block a second open trip for the same bus
+//         const existing = await DailyTripLogModel.findOne({ busId, tripStatus: "ongoing" });
+//         if (existing) {
+//             return res.status(409).json({ message: "This bus already has an ongoing trip", tripId: existing._id });
+//         }
+
+//         const trip = await DailyTripLogModel.create({
+//             schoolId,
+//             busId,
+//             enteredBy,
+//             driverId: enteredBy,
+//             academicYear,
+//             date: new Date(),
+//             notes: "created by the driver",
+//             tripStatus: "ongoing",
+//             tripStartedAt: new Date(),
+//             trackedKm: 0,
+//         });
+
+//         await createAuditLog(req, {
+//             action: "create",
+//             module: "dailyTripLog",
+//             targetId: trip._id,
+//             description: `daily trip log created by location tracking (${trip._id})`,
+//             status: "success",
+//         });
+
+//         return res.status(201).json({ ok: true, tripId: trip._id, message: "daily trip log created successfully, and tripid is returned" });
+//     } catch (error: any) {
+//         return res.status(500).json({
+//             ok: false,
+//             message: error?.message || "Failed to create daily trip log",
+//         });
+
+//     }
+// }
+
+
+// export async function endTrip(req: RoleBasedRequest, res: Response) {
+//     try {
+//         const trip = await DailyTripLogModel.findOneAndUpdate(
+//             { _id: req.params.tripId, tripStatus: "ongoing" },
+//             { tripStatus: "completed", tripEndedAt: new Date() },
+//             { new: true }
+//         );
+
+//         if (!trip) {
+//             return res.status(404).json({ ok: false, message: "Trip not found" });
+//         }
+
+
+
+//         await runTripAnomalyAnalysis(trip._id);
+
+
+//         await createAuditLog(req, {
+//             action: "update",
+//             module: "dailyTripLog",
+//             targetId: trip._id,
+//             description: `daily trip log ended (${trip._id})`,
+//             status: "success",
+//         });
+
+//         return res.status(200).json({ ok: true, trip });
+//     } catch (error: any) {
+//         return res.status(500).json({
+//             ok: false,
+//             message: error?.message || "Failed to end daily trip log",
+//         });
+//     }
+// }
+
+
+// ---------- shared core: trip creation ----------
+async function createTripCore(
+  req: RoleBasedRequest,
+  params: { schoolId: Types.ObjectId | string; busId: string; enteredBy: string; academicYear: string; startSource: "manual" | "auto_geofence" }
+) {
+  const { schoolId, busId, enteredBy, academicYear, startSource } = params;
+
+  const existing = await DailyTripLogModel.findOne({ busId, tripStatus: "ongoing" });
+  if (existing) return { conflict: true as const, tripId: existing._id };
+
+  const trip = await DailyTripLogModel.create({
+    schoolId,
+    busId,
+    enteredBy,
+    driverId: enteredBy,
+    academicYear,
+    date: new Date(),
+    notes: startSource === "auto_geofence" ? "auto-started by geofence (driver did not press Start)" : "created by the driver",
+    tripStatus: "ongoing",
+    tripStartedAt: new Date(),
+    trackedKm: 0,
+    startSource,
+  });
+
+  await createAuditLog(req, {
+    action: "create", module: "dailyTripLog", targetId: trip._id,
+    description: `daily trip log created (${trip._id}) · source: ${startSource}`,
+    status: "success",
+  });
+
+  return { conflict: false as const, trip };
+}
+
+// ---------- shared core: trip close ----------
+async function closeTripCore(tripId: Types.ObjectId | string, req: RoleBasedRequest, endSource: "manual" | "auto_geofence") {
+  const trip = await DailyTripLogModel.findOneAndUpdate(
+    { _id: tripId, tripStatus: "ongoing" },
+    { tripStatus: "completed", tripEndedAt: new Date(), endSource },
+    { new: true }
+  );
+  if (!trip) return null;
+
+  await runTripAnomalyAnalysis(trip._id);
+
+  await createAuditLog(req, {
+    action: "update", module: "dailyTripLog", targetId: trip._id,
+    description: `daily trip log ended (${trip._id}) · source: ${endSource}`,
+    status: "success",
+  });
+
+  return trip;
+}
+
+// ---------- dedupe guard ----------
+async function isDuplicateGeofenceEvent(userId: string) {
+  const user = await UserModel.findById(userId).select("lastGeofenceEventAt");
+  if (!user) return true;
+  if (user.lastGeofenceEventAt && Date.now() - new Date(user.lastGeofenceEventAt).getTime() < DEDUPE_WINDOW_MS) return true;
+  await UserModel.findByIdAndUpdate(userId, { lastGeofenceEventAt: new Date() });
+  return false;
+}
+
+// ---------- MANUAL (unchanged behavior) ----------
+export async function startTrip(req: RoleBasedRequest, res: Response) {
+  try {
+    const { schoolId, busId, enteredBy, academicYear } = req.body;
+    const result = await createTripCore(req, { schoolId, busId, enteredBy, academicYear, startSource: "manual" });
+    if (result.conflict) return res.status(409).json({ message: "This bus already has an ongoing trip", tripId: result.tripId });
+    return res.status(201).json({ ok: true, tripId: result.trip._id, message: "daily trip log created successfully, and tripid is returned" });
+  } catch (error: any) {
+    return res.status(500).json({ ok: false, message: error?.message || "Failed to create daily trip log" });
+  }
+}
+
 export async function endTrip(req: RoleBasedRequest, res: Response) {
-    try {
-        const trip = await DailyTripLogModel.findOneAndUpdate(
-            { _id: req.params.tripId, tripStatus: "ongoing" },
-            { tripStatus: "completed", tripEndedAt: new Date() },
-            { new: true }
-        );
+  try {
+    const trip = await closeTripCore(req.params.tripId, req, "manual");
+    if (!trip) return res.status(404).json({ ok: false, message: "Trip not found" });
+    return res.status(200).json({ ok: true, trip });
+  } catch (error: any) {
+    return res.status(500).json({ ok: false, message: error?.message || "Failed to end daily trip log" });
+  }
+}
 
-        if (!trip) {
-            return res.status(404).json({ ok: false, message: "Trip not found" });
-        }
+// ---------- AUTO (geofence) ----------
+export async function autoStartTrip(req: RoleBasedRequest, res: Response) {
+  try {
+    const userId = req.user?._id!;
+    if (await isDuplicateGeofenceEvent(userId)) return res.status(200).json({ ok: false, reason: "duplicate_or_recent_event" });
 
+    const user = await UserModel.findById(userId).select("busId schoolId");
+    if (!user?.busId) return res.status(400).json({ message: "Driver has no bus assigned today" });
 
+    const result = await createTripCore(req, {
+      schoolId: req.body.schoolId!, busId: req.body.busId as any, enteredBy: req.body.enteredBy, academicYear: req.body.academicYear, startSource: "auto_geofence",
+    });
+    if (result.conflict) return res.status(200).json({ ok: false, message:"trip is already ongoing", reason: "trip_already_open" });
+    return res.status(201).json({ ok: true, tripId: result.trip._id });
+  } catch (error: any) {
+    return res.status(500).json({ ok: false, message: error?.message || "autoStartTrip failed" });
+  }
+}
 
-        await runTripAnomalyAnalysis(trip._id);
+export async function autoEndTrip(req: RoleBasedRequest, res: Response) {
+  try {
+    const userId = req.user?._id!;
+    if (await isDuplicateGeofenceEvent(userId)) return res.status(200).json({ ok: false, reason: "duplicate_or_recent_event" });
 
+    const openTrip = await DailyTripLogModel.findOne({ driverId: userId, tripStatus: "ongoing" });
+    if (!openTrip) return res.status(200).json({ ok: false, reason: "no_open_trip" });
 
-        await createAuditLog(req, {
-            action: "update",
-            module: "dailyTripLog",
-            targetId: trip._id,
-            description: `daily trip log ended (${trip._id})`,
-            status: "success",
-        });
-
-        return res.status(200).json({ ok: true, trip });
-    } catch (error: any) {
-        return res.status(500).json({
-            ok: false,
-            message: error?.message || "Failed to end daily trip log",
-        });
-    }
+    const trip = await closeTripCore(openTrip._id, req, "auto_geofence");
+    return res.status(200).json({ ok: true, trip });
+  } catch (error: any) {
+    return res.status(500).json({ ok: false, message: error?.message || "autoEndTrip failed" });
+  }
 }
 
 

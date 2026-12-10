@@ -27,6 +27,7 @@ export interface IUser extends Document {
   schoolCode?: string | null;
   schoolId: Types.ObjectId | null;
   busId: Types.ObjectId | null
+  lastGeofenceEventAt: Date;
   isPlatformAdmin?: boolean;
   assignments: IUserAssignment[];
   studentId: Types.ObjectId[]; // Links to children if role is parent
@@ -70,6 +71,7 @@ const userSchema = new Schema<IUser>(
       type: uploadSchema, default: null
     },
     busId: {type:mongoose.Schema.Types.ObjectId, ref: "BusModel", default: null },
+    lastGeofenceEventAt: { type: Date, default: null },
 
     fcmTokens: [{ type: String }], // one user can have multiple devices
 
