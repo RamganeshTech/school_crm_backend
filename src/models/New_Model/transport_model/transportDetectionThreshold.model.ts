@@ -45,7 +45,7 @@ export const DEFAULT_THRESHOLDS: IThresholds = Object.freeze({
     autoCloseDepotMin: 20,
     routeCorridorWidthM: 150,
     adherenceFlagPct: 85,
-    fuelEfficiencyDeviationPct: 15,
+    fuelEfficiencyDeviationPct: 15,  // This means a fuel efficiency difference greater than 15% will be flagged.
     odometerGpsGapPct: 10,
     maxTripHours: 6,
     escalateUnansweredHours: 24,

@@ -15,7 +15,10 @@ export type GeofenceType =
     | 'Workshop'
     | 'Fuel pump'
     | 'Route stop'
-    | 'Approved halt (meal)';
+    | 'Approved halt (meal)'
+    | 'Route corridor';
+
+export type GeofenceKind = 'point' | 'corridor';
 
 export type GeofenceTag =
     | 'dead-run'
@@ -33,6 +36,8 @@ export const TYPE_TO_TAG: Record<GeofenceType, GeofenceTag> = {
     'Fuel pump': 'fuel',
     'Route stop': 'route',
     'Approved halt (meal)': 'break-approved',
+    'Route corridor': 'route',
+
 };
 
 export interface IActiveHours {
@@ -45,15 +50,33 @@ export interface IGeofence extends Document {
     name: string;
     type: GeofenceType;
     tag: GeofenceTag;
+    kind: GeofenceKind; // 'point' (default) or 'corridor'
 
-        mapsUrl: string; // the original pasted link — kept so staff can re-open the place on a map later
+
+    mapsUrl?: string; // the original pasted link — kept so staff can re-open the place on a map later
 
     // GeoJSON Point — [lng, lat], required for 2dsphere geospatial queries
-    location: {
+    // Point-only, required when kind === 'point'
+
+    location?: {
         type: 'Point';
         coordinates: [number, number];
     };
-    radiusM: number;
+    // radiusM: number;
+    radiusM?: number; // point-only
+
+
+    // Corridor-only, required when kind === 'corridor'
+    routePath?: {
+        type: 'LineString';
+        coordinates: [number, number][]; // ordered [lng, lat] along the road
+    };
+    corridorWidthM?: number; // line-equivalent of radiusM
+
+    // Point-only — which corridor(s) this point sits on / connects to.
+    // Self-reference to other GeoFenceModel docs (kind: 'corridor').
+    linkedCorridorIds?: Types.ObjectId[];
+
 
     // Optional window during which this geofence is "expected" to be used
     // e.g. a meal-halt only counts as legit 07:30–09:30 / 12:30–14:00
@@ -84,10 +107,58 @@ export interface IGeofenceModel extends Model<IGeofence> {
     findContaining(schoolId: Types.ObjectId, lng: number, lat: number): Promise<IGeofence[]>;
 }
 
+
 const ActiveHoursSchema = new Schema<IActiveHours>(
     {
         start: { type: String, default: null },
         end: { type: String, default: null },
+    },
+    { _id: false }
+);
+
+const PointSchema = new Schema(
+    {
+        type: { type: String, enum: ['Point'], default: 'Point' },
+        coordinates: {
+            type: [Number], // [lng, lat]
+            validate: {
+                validator: (v: number[]) => {
+                    if (!v) return true;
+                    const [lng, lat] = v;
+                    return (
+                        v.length === 2 && lng !== undefined &&
+                        lat !== undefined && lng >= -180 &&
+                        lng <= 180 && lat >= -90 && lat <= 90
+                    );
+                },
+                message: 'coordinates must be [lng, lat] within valid ranges',
+            },
+        },
+    },
+    { _id: false }
+);
+
+const RoutePathSchema = new Schema(
+    {
+        type: { type: String, enum: ['LineString'], default: 'LineString' },
+        coordinates: {
+            type: [[Number]],
+            validate: {
+                validator: (v: number[][]) => {
+                    if (!v) return true;
+                    return v.length >= 2 && v.every((pt) => {
+                        const [lng, lat] = pt;
+                        return (
+                            pt.length === 2 &&
+                            lng !== undefined && lat !== undefined &&
+                            lng >= -180 && lng <= 180 &&
+                            lat >= -90 && lat <= 90
+                        );
+                    });
+                },
+                message: 'routePath.coordinates must be an ordered list of at least 2 [lng, lat] pairs',
+            },
+        },
     },
     { _id: false }
 );
@@ -106,26 +177,34 @@ const GeofenceSchema = new Schema<IGeofence, IGeofenceModel>(
             enum: ['dead-run', 'service', 'fuel', 'route', 'break-approved', null],
             default: null
         },
+        kind: {
+            type: String,
+            enum: ['point', 'corridor'],
+            default: 'point',
+            required: true,
+        },
         location: {
-            type: { type: String, enum: ['Point'], default: 'Point', required: true },
-            coordinates: {
-                type: [Number], // [lng, lat]
-                required: true,
-                validate: {
-                    validator: (v: number[]) => {
-                        const [lng, lat] = v;
-                        return (
-                            v.length === 2 && lng !== undefined &&
-                            lat !== undefined && lng >= -180 &&
-                            lng <= 180 && lat >= -90 && lat <= 90
-                        );
-                    },
-                    message: 'coordinates must be [lng, lat] within valid ranges',
-                },
+            type: PointSchema,
+            required: function (this: IGeofence) { return this.kind === 'point'; },
         },
+        mapsUrl: {
+            type: String,
+            trim: true,
+            required: function (this: IGeofence) { return this.kind === 'point'; },
         },
-                mapsUrl: { type: String, required: true, trim: true },
-        radiusM: { type: Number, required: true, min: 5, max: 2000 },
+        radiusM: {
+            type: Number, min: 5, max: 2000,
+            required: function (this: IGeofence) { return this.kind === 'point'; },
+        },
+        routePath: {
+            type: RoutePathSchema,
+            required: function (this: IGeofence) { return this.kind === 'corridor'; },
+        },
+        corridorWidthM: {
+            type: Number, min: 5, max: 2000,
+            required: function (this: IGeofence) { return this.kind === 'corridor'; },
+        },
+        linkedCorridorIds: [{ type: Schema.Types.ObjectId, ref: 'GeofenceModel', default: [] }],
         activeHours: { type: ActiveHoursSchema, required: false },
         isAutoGenerated: { type: Boolean, default: false },
         sourceRouteId: { type: Schema.Types.ObjectId, ref: 'BusRouteModel', default: null },
@@ -145,7 +224,7 @@ GeofenceSchema.index({ location: '2dsphere' });
 // );
 
 GeofenceSchema.index(
-    { schoolId: 1,  },
+    { schoolId: 1, },
 );
 
 // Derive tag from type automatically unless something explicitly set it
@@ -176,21 +255,13 @@ GeofenceSchema.statics.findContaining = async function (schoolId, lng, lat) {
 
     // Widest radius currently in use — used only to bound the DB query.
     // const widest = await this.findOne({ isActive: true }).sort({ radiusM: -1 }).select('radiusM');
-    const widest = await this.findOne({ schoolId, isActive: true }).sort({ radiusM: -1 }).select('radiusM');
+    // const widest = await this.findOne({ schoolId, isActive: true }).sort({ radiusM: -1 }).select('radiusM');
+    const widest = await this.findOne({ schoolId, kind: 'point', isActive: true }).sort({ radiusM: -1 }).select('radiusM');
 
     const maxRadiusM = widest?.radiusM ?? 2000;
 
-    // const candidates: IGeofence[] = await this.find({
-    //     isActive: true,
-    //     location: {
-    //         $geoWithin: {
-    //             $centerSphere: [[lng, lat], maxRadiusM / 6371000], // radians
-    //         },
-    //     },
-    // });
-
     const candidates: IGeofence[] = await this.find({
-        schoolId, isActive: true,
+        schoolId, kind: 'point', isActive: true,
         location: {
             $geoWithin: {
                 $centerSphere: [[lng, lat], maxRadiusM / 6371000], // radians
@@ -200,9 +271,10 @@ GeofenceSchema.statics.findContaining = async function (schoolId, lng, lat) {
 
     // Exact per-document radius check
     return candidates.filter((g) => {
-        const [gLng, gLat] = g.location.coordinates;
-        return haversineMeters(lat, lng, gLat, gLng) <= g.radiusM;
+        const [gLng, gLat] = g.location!.coordinates;
+        return haversineMeters(lat, lng, gLat, gLng) <= g.radiusM!;
     });
+
 };
 
 const GeoFenceModel = model<IGeofence, IGeofenceModel>('GeofenceModel', GeofenceSchema);

@@ -391,7 +391,6 @@ export async function getFleetWatchlist(req: RoleBasedRequest, res: Response) {
 
 
 
-
 function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
     const R = 6371000;
     const toRad = (d: number) => (d * Math.PI) / 180;
@@ -399,6 +398,34 @@ function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number)
     const dLng = toRad(lng2 - lng1);
     const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
     return 2 * R * Math.asin(Math.sqrt(a));
+}
+
+// Shortest distance (metres) from point P to the segment A-B.
+// Flat-plane approximation (projects lat/lng to a local metre grid first) —
+// accurate enough for route-corridor widths of a few hundred metres at most.
+function pointToSegmentMeters(
+    pLat: number, pLng: number,
+    aLat: number, aLng: number,
+    bLat: number, bLng: number
+): number {
+    const latRef = (aLat + bLat) / 2;
+    const mPerDegLat = 111320;
+    const mPerDegLng = 111320 * Math.cos((latRef * Math.PI) / 180);
+
+    const toXY = (lat: number, lng: number): [number, number] => [(lng - aLng) * mPerDegLng, (lat - aLat) * mPerDegLat];
+
+    const [px, py] = toXY(pLat, pLng);
+    const [bx, by] = toXY(bLat, bLng);
+
+    const segLenSq = bx * bx + by * by;
+    if (segLenSq === 0) return haversineMeters(pLat, pLng, aLat, aLng);
+
+    let t = (px * bx + py * by) / segLenSq;
+    t = Math.max(0, Math.min(1, t));
+
+    const projX = bx * t;
+    const projY = by * t;
+    return Math.hypot(px - projX, py - projY);
 }
 // NOTE: GeofenceModel.ts already has an identical private haversineMeters() used by
 // findContaining(). Worth pulling both into a shared geo util instead of two copies
@@ -424,6 +451,10 @@ export async function getFleetWatchlistV1(req: RoleBasedRequest, res: Response) 
 
         const config = await TransportDetectionConfigModel.getOrCreateForSchool(schoolId);
         const deviationPct = config.thresholds.fuelEfficiencyDeviationPct;
+
+        // Suppose the school has configured:
+        // fuelEfficiencyDeviationPct: 20
+        // This means a fuel efficiency difference greater than 20% will be flagged.
 
         const trips = (await DailyTripLogModel.find({
             schoolId: new Types.ObjectId(schoolId),
@@ -470,18 +501,49 @@ export async function getFleetWatchlistV1(req: RoleBasedRequest, res: Response) 
         // Load this school's geofences ONCE, then test every ping in memory — calling
         // GeoFenceModel.findContaining() per ping would be one DB round-trip per ping
         // (thousands per trip at a 15s interval), which doesn't scale.
+        // const geofences = (await GeoFenceModel.find({
+        //     schoolId: new Types.ObjectId(schoolId),
+        //     isActive: true,
+        // })
+        //     .select("location radiusM")
+        //     .lean()) as any[];
+
         const geofences = (await GeoFenceModel.find({
             schoolId: new Types.ObjectId(schoolId),
             isActive: true,
         })
-            .select("location radiusM")
+            .select("kind location radiusM routePath corridorWidthM")
             .lean()) as any[];
 
+        const pointGeofences = geofences.filter((g) => g.kind !== "corridor");
+        const corridorGeofences = geofences.filter((g) => g.kind === "corridor");
+
+        // function isInsideAnyGeofence(lat: number, lng: number): boolean {
+        //     for (const g of geofences) {
+        //         const [gLng, gLat] = g.location.coordinates; // stored as [lng, lat]
+        //         if (haversineMeters(lat, lng, gLat, gLng) <= g.radiusM) return true;
+        //     }
+        //     return false;
+        // }
+
         function isInsideAnyGeofence(lat: number, lng: number): boolean {
-            for (const g of geofences) {
+            for (const g of pointGeofences) {
+                if (!g.location || g.radiusM == null) continue;
                 const [gLng, gLat] = g.location.coordinates; // stored as [lng, lat]
                 if (haversineMeters(lat, lng, gLat, gLng) <= g.radiusM) return true;
             }
+
+            for (const c of corridorGeofences) {
+                if (!c.routePath?.coordinates || c.corridorWidthM == null) continue;
+                const pts = c.routePath.coordinates; // [[lng,lat], [lng,lat], ...]
+                for (let i = 1; i < pts.length; i++) {
+                    const [aLng, aLat] = pts[i - 1];
+                    const [bLng, bLat] = pts[i];
+                    const dist = pointToSegmentMeters(lat, lng, aLat, aLng, bLat, bLng);
+                    if (dist <= c.corridorWidthM) return true;
+                }
+            }
+
             return false;
         }
 
