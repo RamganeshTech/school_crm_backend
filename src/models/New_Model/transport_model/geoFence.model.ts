@@ -45,6 +45,17 @@ export interface IActiveHours {
     end: string;   // "09:30"
 }
 
+
+export interface IPoint {
+    type: 'Point';
+    coordinates: [number, number];
+}
+
+export interface IRoutePath {
+    type: 'LineString';
+    coordinates: [number, number][];
+}
+
 export interface IGeofence extends Document {
     schoolId: Types.ObjectId
     name: string;
@@ -58,19 +69,22 @@ export interface IGeofence extends Document {
     // GeoJSON Point — [lng, lat], required for 2dsphere geospatial queries
     // Point-only, required when kind === 'point'
 
-    location?: {
-        type: 'Point';
-        coordinates: [number, number];
-    };
+    location?: IPoint
+    // location?: {
+    //     type: 'Point';
+    //     coordinates: [number, number];
+    // };
     // radiusM: number;
     radiusM?: number; // point-only
 
 
     // Corridor-only, required when kind === 'corridor'
-    routePath?: {
-        type: 'LineString';
-        coordinates: [number, number][]; // ordered [lng, lat] along the road
-    };
+    // routePath?: {
+    //     type: 'LineString';
+    //     coordinates: [number, number][]; // ordered [lng, lat] along the road
+    // };
+
+    routePath?: IRoutePath 
     corridorWidthM?: number; // line-equivalent of radiusM
 
     // Point-only — which corridor(s) this point sits on / connects to.
@@ -116,7 +130,7 @@ const ActiveHoursSchema = new Schema<IActiveHours>(
     { _id: false }
 );
 
-const PointSchema = new Schema(
+export const PointSchema = new Schema(
     {
         type: { type: String, enum: ['Point'], default: 'Point' },
         coordinates: {
@@ -138,7 +152,7 @@ const PointSchema = new Schema(
     { _id: false }
 );
 
-const RoutePathSchema = new Schema(
+export const RoutePathSchema = new Schema(
     {
         type: { type: String, enum: ['LineString'], default: 'LineString' },
         coordinates: {

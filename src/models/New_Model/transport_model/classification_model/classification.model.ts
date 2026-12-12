@@ -17,7 +17,8 @@ export type ClassificationRefModel =
     | 'DailyTripLogModel'
     | 'FuelLogModel'
     | 'AssignmentModel'
-    | 'GateCheckModel';
+    | 'GateCheckModel'
+    | 'GeofenceCandidateModel';
 
 /** One scored signal that fed the misuse/anomaly score (e.g. "bus tracker vs phone mismatch"). */
 export interface IEvidenceSignal {
@@ -140,7 +141,7 @@ const ClassificationQuestionSchema = new Schema<IClassificationQuestion, IClassi
         routedRole: { type: [String], enum: ['administrator', "viceprincipal", 'principal', 'correspondent'], index: true },
         refModel: {
             type: String,
-            enum: ['DailyTripLogModel', 'FuelLogModel', 'AssignmentModel', 'GateCheckModel'],
+            enum: ['DailyTripLogModel', 'FuelLogModel', 'AssignmentModel', 'GateCheckModel', 'GeofenceCandidateModel'],
         },
         refId: { type: Schema.Types.ObjectId, refPath: 'refModel', index: true },
         secondaryRefIds: [{ type: Schema.Types.ObjectId }],

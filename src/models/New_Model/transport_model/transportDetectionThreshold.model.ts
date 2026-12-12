@@ -22,6 +22,11 @@ export interface IThresholds {
     maxTripHours: number;
     escalateUnansweredHours: number;
     learningPeriodSchoolDays: number;
+    minRecurrenceForRouteSuggestion: number;
+    minUnmatchedCorridorKm: number;
+    minUnmatchedPointDwellMin: number;
+    defaultCorridorWidthM: number;
+    defaultPointRadiusM: number;
 }
 
 export interface IMisuseWeights {
@@ -50,6 +55,13 @@ export const DEFAULT_THRESHOLDS: IThresholds = Object.freeze({
     maxTripHours: 6,
     escalateUnansweredHours: 24,
     learningPeriodSchoolDays: 10,
+
+    minRecurrenceForRouteSuggestion: 2,  //occurrences before Gemini gets called
+    minUnmatchedCorridorKm: 0.3,         // ignore unmatched segments shorter than this (GPS jitter / tiny detour, not a real route
+    minUnmatchedPointDwellMin: 5,   // ignore stationary-off-geofence spots shorter than this (jitter, not a real stop
+    defaultCorridorWidthM: 150, // buffer width given to a new corridor candidate
+    defaultPointRadiusM: 50,   // radius given to a new point candidate
+
 });
 
 export const DEFAULT_MISUSE_WEIGHTS: IMisuseWeights = Object.freeze({
@@ -98,6 +110,11 @@ const ThresholdsSchema = new Schema<IThresholds>(
         maxTripHours: { type: Number, default: DEFAULT_THRESHOLDS.maxTripHours, min: 1 },
         escalateUnansweredHours: { type: Number, default: DEFAULT_THRESHOLDS.escalateUnansweredHours, min: 1 },
         learningPeriodSchoolDays: { type: Number, default: DEFAULT_THRESHOLDS.learningPeriodSchoolDays, min: 1 },
+        minRecurrenceForRouteSuggestion: { type: Number, default: DEFAULT_THRESHOLDS.minRecurrenceForRouteSuggestion, min: 1 },
+        minUnmatchedCorridorKm: { type: Number, default: DEFAULT_THRESHOLDS.minUnmatchedCorridorKm, min: 1 },
+        minUnmatchedPointDwellMin: { type: Number, default: DEFAULT_THRESHOLDS.minUnmatchedPointDwellMin, min: 1 },
+        defaultCorridorWidthM: { type: Number, default: DEFAULT_THRESHOLDS.defaultCorridorWidthM, min: 1 },
+        defaultPointRadiusM: { type: Number, default: DEFAULT_THRESHOLDS.defaultPointRadiusM, min: 1 },
     },
     { _id: false }
 );
