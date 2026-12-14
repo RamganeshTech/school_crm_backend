@@ -68,6 +68,7 @@ export async function runTripAnomalyAnalysisClassfication(tripId: Types.ObjectId
 
         // This adds the scores of every detected signal.
         const totalScore = signals.reduce((s, sig) => s + sig.score, 0);
+        
 
         if (totalScore < NO_QUESTION_BELOW) return; // nothing worth a human's time
 

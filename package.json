@@ -10,7 +10,8 @@
     "build": "tsc",
     "test": "echo \"Error: no test specified\" && exit 1",
     "migrate:ledger": "tsx src/backfillFinanceLedger.ts",
-    "migrate:jaihind-drivers": "tsx src/migrations/migrateJaiHindDrivers.ts"
+    "migrate:jaihind-drivers": "tsx src/migrations/migrateJaiHindDrivers.ts",
+    "simulate:trip": "tsx src/controllers/New_Controllers/transport_controller/runTripSimulator.ts"
     },
   "dependencies": {
     "@google/genai": "^1.47.0",

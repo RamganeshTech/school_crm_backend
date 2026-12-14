@@ -48,7 +48,9 @@ export async function handleLocationPing(data: {
 
         if (data.accuracy > MIN_ACCURACY_METERS) {
             usedForDistance = false;
-        } else if (trip.lastTrackedPoint) {
+        // } else if (trip.lastTrackedPoint) {
+        } else if (trip.lastTrackedPoint?.lat !== undefined && trip.lastTrackedPoint?.lng !== undefined) {
+
             const segKm = haversineKm(trip.lastTrackedPoint, point);
             if (segKm * 1000 >= MIN_MOVE_METERS) {
                 trip.trackedKm += segKm;
@@ -65,6 +67,7 @@ export async function handleLocationPing(data: {
 
         await LocationLogModel.create({
             schoolId: trip.schoolId,
+            testing:true,
             tripId: trip._id, busId: data.busId, ...point,
             speed: data.speed, accuracy: data.accuracy, timestamp: data.timestamp, usedForDistance,
         });
@@ -212,7 +215,7 @@ async function createTripCore(
 }
 
 // ---------- shared core: trip close ----------
-async function closeTripCore(tripId: Types.ObjectId | string, req: RoleBasedRequest, endSource: "manual" | "auto_geofence") {
+export async function closeTripCore(tripId: Types.ObjectId | string, req: RoleBasedRequest, endSource: "manual" | "auto_geofence") {
     const { openingOdometer,
         closingOdometer } = req.body
 
