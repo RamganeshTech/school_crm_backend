@@ -32,7 +32,7 @@ interface IDetectedSignal {
  * This never throws — a bad Gemini call or a bad query must not stop
  * a driver's trip from closing. Any failure is logged and swallowed.
  */
-export async function runTripAnomalyAnalysis(tripId: Types.ObjectId | string): Promise<void> {
+export async function runTripAnomalyAnalysisClassfication(tripId: Types.ObjectId | string): Promise<void> {
     try {
         const trip = await DailyTripLogModel.findById(tripId);
         if (!trip) return;
@@ -41,10 +41,29 @@ export async function runTripAnomalyAnalysis(tripId: Types.ObjectId | string): P
         // const thresholds = config?.thresholds ?? DEFAULT_THRESHOLDS;
         const config = await TransportDetectionConfigModel.findOne({ schoolId: trip.schoolId });
         const thresholds = { ...DEFAULT_THRESHOLDS, ...((config?.thresholds as any)?.toObject() ?? {}) };
+        // This gets the scoring weights.
+        // In simple terms, weights determine how many points an unusual event contributes to the total anomaly score.
         const weights = config?.misuseWeights ?? DEFAULT_MISUSE_WEIGHTS;
 
+        //  getting all the pings for that particular pings
         const pings = await LocationLogModel.find({ tripId: trip._id }).sort({ timestamp: 1 }).lean();
 
+        //  Detect unusual activities
+        //  thie signal will have the array of objects like this 
+
+        // signal = [{
+        //     category: 'trip_duration_exceeded',
+        //     label: 'Trip open longer than the max allowed duration',
+        //     weight: weights.rosterSignals,
+        //     score: weights.rosterSignals,
+        //     detail: `Trip ran ${hours.toFixed(1)} h`
+        // }, {
+        //     category: 'no_movement',
+        //     label: 'Pings recorded but ~0 GPS distance',
+        //     weight: weights.trackerVsPhoneMismatch,
+        //     score: weights.trackerVsPhoneMismatch,
+        //     detail: `${pings.length} pings logged but trackedKm is 0`
+        // }, ...]
         const signals = detectSignals(trip, pings, thresholds, weights);
 
         // This adds the scores of every detected signal.
@@ -142,9 +161,14 @@ function detectSignals(
 ): IDetectedSignal[] {
     const signals: IDetectedSignal[] = [];
 
+    // trip duration exceeded
     if (trip.tripStartedAt && trip.tripEndedAt) {
         const hours = (trip.tripEndedAt.getTime() - trip.tripStartedAt.getTime()) / 36e5;
         // The bus trip took longer than the school's configured maximum duration.
+        // Suppose:
+        // - Maximum allowed trip duration = 2 hours.
+        // - Actual trip duration = 3 hours.
+        // 3 > 2 // true
         if (hours > thresholds.maxTripHours) {
             signals.push({
                 category: 'trip_duration_exceeded',
@@ -156,6 +180,7 @@ function detectSignals(
         }
     }
 
+    // GPS gap detection
     for (let i = 1; i < pings.length; i++) {
         const gapMin = (new Date(pings[i].timestamp).getTime() - new Date(pings[i - 1].timestamp).getTime()) / 60000;
         // This checks whether the system stopped receiving GPS location records for more than five minutes.
@@ -172,6 +197,7 @@ function detectSignals(
         }
     }
 
+    // Unexplained halt detection 
     let haltStart: any = null;
     for (const p of pings) {
         if (p.speed <= 3) {
@@ -180,6 +206,28 @@ function detectSignals(
             const durMin = (new Date(p.timestamp).getTime() - new Date(haltStart.timestamp).getTime()) / 60000;
             // If the configured halt threshold is five minutes, the system detects a halt lasting five minutes.
             // Also, the current loop only evaluates a halt when movement resumes. If the trip ends while the bus is still stationary, that final halt is not evaluated.  
+
+            // eg: 
+            // Time	Speed
+            // 10:00	30 km / h
+            // 10:01	0 km / h
+            // 10:02	0 km / h
+            // 10:03	0 km / h
+            // 10:04	0 km / h
+            // 10:05	0 km / h
+            // 10:06	25 km / h
+
+            // thresholds.breakFlagMin = 5;
+
+            //  so fromt he 10:01 to 10:05 for  minutes the bus is idle so totally the minutes it is stayed idle is 5 
+            // and the threshold breakflagMin is 5, so so 5 >= 5 so the condition executes signal got pushed 
+
+            //  technical reason:
+            // The system remembers the first stationary GPS record (10:01).
+            // The bus continues to remain stationary. becuse in the 10:02 it is 0km/h 
+            // At 10:06, the speed becomes 25.
+            // Again, 25 is only an example of the configured weight.
+
             if (durMin >= thresholds.breakFlagMin) {
                 signals.push({
                     category: 'unexplained_halt',
@@ -193,6 +241,9 @@ function detectSignals(
         }
     }
 
+
+
+    // No movement detection
     //     This checks two conditions:
     // 1. More than fifteen GPS records were received.
     // 2. The total tracked distance is zero.
@@ -210,36 +261,132 @@ function detectSignals(
     return signals;
 }
 
+// async function draftQuestionWithAI(
+//     trip: any,
+//     signals: IDetectedSignal[],
+//     score: number,
+//     category: string
+// ): Promise<{ title: string; options: string[] }> {
+
+
+//     const prompt = `
+// You are drafting a clarification question for a school transport admin dashboard.
+// Trip ${trip._id} triggered these signals (category: ${category}, score ${score}/100):
+// ${signals.map(s => `- ${s.label}: ${s.detail}`).join('\n')}
+
+// Write ONE short, specific, non-accusatory question a staff member can answer in one tap,
+// and 3 short answer options covering the likely explanations plus one "investigate further" option.
+
+// Reply with ONLY valid JSON, no markdown fences:
+// {"title": "...", "options": ["...", "...", "..."]}`.trim();
+
+//     try {
+//         const response = await genAI.models.generateContent({ model: GEMINI_MODEL, contents: prompt });
+//         const raw = (response.text ?? '').trim().replace(/^```json|```$/g, '').trim();
+//         const parsed = JSON.parse(raw);
+//         if (parsed?.title && Array.isArray(parsed.options) && parsed.options.length) {
+//             return { title: parsed.title, options: parsed.options };
+//         }
+//         throw new Error('AI response missing title/options');
+//     } catch (err: any) {
+//         console.error('Gemini drafting failed, using a templated fallback:', err?.message || err);
+//         return {
+//             title: `Trip ${trip._id} needs a review (${category.replace(/_/g, ' ')}).`,
+//             options: ['Looks fine, accept', 'Not correct — investigate', 'Correct the record manually'],
+//         };
+//     }
+// }
+
+
+
 async function draftQuestionWithAI(
     trip: any,
     signals: IDetectedSignal[],
     score: number,
     category: string
 ): Promise<{ title: string; options: string[] }> {
+
+    const tripDate = trip.tripStartedAt
+        ? new Date(trip.tripStartedAt).toLocaleString('en-IN', {
+            dateStyle: 'medium',
+            timeStyle: 'short',
+        })
+        : 'Date unavailable';
+
     const prompt = `
 You are drafting a clarification question for a school transport admin dashboard.
-Trip ${trip._id} triggered these signals (category: ${category}, score ${score}/100):
+
+TRIP DETAILS:
+- Daily Trip Number: ${trip?.dailyLogNo || "Not Available"}
+- Trip ID: ${trip._id}
+- Trip Date: ${tripDate}
+
+ANOMALY DETAILS:
+- Primary Category: ${category}
+- Total Anomaly Score: ${score}/100
+
+Detected Signals:
 ${signals.map(s => `- ${s.label}: ${s.detail}`).join('\n')}
 
-Write ONE short, specific, non-accusatory question a staff member can answer in one tap,
-and 3 short answer options covering the likely explanations plus one "investigate further" option.
+INSTRUCTIONS:
+1. Generate a clear, short, specific and non-accusatory question.
+2. The question must have a meaningful title. Never return an empty title.
+3. The question should help the administrator understand the detected anomaly.
+4. Generate 3 short answer options covering likely explanations, including an option to investigate further.
+5. Do not make accusations or assume misconduct.
+6. Use the trip details for context.
 
 Reply with ONLY valid JSON, no markdown fences:
-{"title": "...", "options": ["...", "...", "..."]}`.trim();
+{
+    "title": "...",
+    "options": ["...", "...", "..."]
+}`.trim();
 
     try {
-        const response = await genAI.models.generateContent({ model: GEMINI_MODEL, contents: prompt });
-        const raw = (response.text ?? '').trim().replace(/^```json|```$/g, '').trim();
+        const response = await genAI.models.generateContent({
+            model: GEMINI_MODEL,
+            contents: prompt
+        });
+
+        const raw = (response.text ?? '')
+            .trim()
+            .replace(/^```json|```$/g, '')
+            .trim();
+
         const parsed = JSON.parse(raw);
-        if (parsed?.title && Array.isArray(parsed.options) && parsed.options.length) {
-            return { title: parsed.title, options: parsed.options };
+
+        if (
+            typeof parsed?.title === 'string' &&
+            parsed.title.trim() &&
+            Array.isArray(parsed.options) &&
+            parsed.options?.length === 3 &&
+            parsed.options?.every((option: unknown) =>
+                typeof option === 'string' && option.trim()
+            )
+        ) {
+            return {
+                title: parsed.title.trim(),
+                // options: parsed.options
+                options: parsed.options.map((option: string) => option.trim())
+
+            };
         }
-        throw new Error('AI response missing title/options');
+
+        throw new Error('AI response missing valid title/options');
+
     } catch (err: any) {
-        console.error('Gemini drafting failed, using a templated fallback:', err?.message || err);
+        console.error(
+            'Gemini drafting failed, using a templated fallback:',
+            err?.message || err
+        );
+
         return {
-            title: `Trip ${trip._id} needs a review (${category.replace(/_/g, ' ')}).`,
-            options: ['Looks fine, accept', 'Not correct — investigate', 'Correct the record manually'],
+            title: `Trip ${trip.dailyLogNo} needs a review (${category.replace(/_/g, ' ')}).`,
+            options: [
+                'Looks fine, accept',
+                'Not correct — investigate',
+                'Correct the record manually'
+            ]
         };
     }
 }

@@ -5,7 +5,7 @@ import { DailyTripLogModel } from "../../../models/New_Model/transport_model/dai
 import { createAuditLog } from "../audit_controllers/audit.controllers.js";
 import { LocationLogModel } from "../../../models/New_Model/transport_model/locationLog.model.js";
 import { getIO } from "../../../config/socket.js";
-import { runTripAnomalyAnalysis } from "./classification_controller/classification.controller.js";
+import {  runTripAnomalyAnalysisClassfication } from "./classification_controller/classification.controller.js";
 import UserModel from "../../../models/New_Model/UserModel/userModel.model.js";
 import { runGeofenceCandidateDetection } from "./geoFence_controller/geoFenceCandidate.controller.js";
 
@@ -228,7 +228,7 @@ async function closeTripCore(tripId: Types.ObjectId | string, req: RoleBasedRequ
     );
     if (!trip) return null;
 
-    await runTripAnomalyAnalysis(trip._id);
+    await runTripAnomalyAnalysisClassfication(trip._id);
     await runGeofenceCandidateDetection(tripId); // add this line in both places
 
     await createAuditLog(req, {

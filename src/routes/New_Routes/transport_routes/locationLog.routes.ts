@@ -32,7 +32,7 @@ locationLogRoutes.post("/trips/auto-end",     // fired by Flutter geofence ENTER
 
 locationLogRoutes.patch("/trips/:tripId/odometer",
     // multiRoleAuth("driver"),
-    multiRoleAuth("correspondent", "administrator", "principal", "viceprincipal", "accountant",),
+    multiRoleAuth("correspondent", "administrator", "principal", "viceprincipal", "accountant", "driver"),
 
     updateOdometer);
 

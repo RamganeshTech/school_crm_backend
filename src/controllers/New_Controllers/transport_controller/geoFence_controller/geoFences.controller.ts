@@ -79,7 +79,8 @@ export const createGeofence = async (req: RoleBasedRequest, res: Response) => {
             return res.status(401).json({ ok: false, message: "Unauthorized" });
         }
 
-        const { name, type, mapsUrl, radiusM, activeHours, schoolId,
+        const {
+             name, type, mapsUrl, radiusM, activeHours, schoolId,
 
             kind,                 // "point" (default) or "corridor"
             routePath,            // corridor only: [[lng, lat], [lng, lat], ...]

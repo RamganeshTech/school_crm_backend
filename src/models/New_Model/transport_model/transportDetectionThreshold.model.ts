@@ -58,7 +58,7 @@ export const DEFAULT_THRESHOLDS: IThresholds = Object.freeze({
 
     minRecurrenceForRouteSuggestion: 2,  //occurrences before Gemini gets called
     minUnmatchedCorridorKm: 0.3,         // ignore unmatched segments shorter than this (GPS jitter / tiny detour, not a real route
-    minUnmatchedPointDwellMin: 5,   // ignore stationary-off-geofence spots shorter than this (jitter, not a real stop
+    minUnmatchedPointDwellMin: 5,   // ignore stationary-off-geofence spots shorter than this (jitter, not a real stop) (how many minutes the bus stays in one place)
     defaultCorridorWidthM: 150, // buffer width given to a new corridor candidate
     defaultPointRadiusM: 50,   // radius given to a new point candidate
 
