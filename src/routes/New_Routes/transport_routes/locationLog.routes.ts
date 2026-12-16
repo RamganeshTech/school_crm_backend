@@ -1,7 +1,7 @@
 import express from "express";
 import { multiRoleAuth } from "../../../middleware/multiRoleRequest.js";
 import { createDailyTripLog, deleteDailyTripLog, getAllDailyTripLogs, getDailyTripAnalytics, getDailyTripLogById, updateDailyTripLog } from "../../../controllers/New_Controllers/transport_controller/dailyTripLog.controllers.js";
-import { autoEndTrip, autoStartTrip, endTrip, getLiveBusLocation, getTripLocationHistory, startTrip, updateOdometer } from "../../../controllers/New_Controllers/transport_controller/locationlog.controller.js";
+import { autoEndTrip, autoEndTripV1, autoStartTrip, autoStartTripV1, endTrip, getLiveBusLocation, getTripLocationHistory, startTrip, updateOdometer } from "../../../controllers/New_Controllers/transport_controller/locationlog.controller.js";
 
 // upload.any() so every file (statutoryDocuments_0, statutoryDocuments_1, ...) lands in req.files as a flat array
 
@@ -29,6 +29,16 @@ locationLogRoutes.post("/trips/auto-start",   // fired by Flutter geofence EXIT 
 locationLogRoutes.post("/trips/auto-end",     // fired by Flutter geofence ENTER callback
     multiRoleAuth("correspondent", "administrator", "principal", "viceprincipal", "accountant", "driver"),
     autoEndTrip);
+
+
+locationLogRoutes.post("/v1/trips/auto-start",   // fired by Flutter geofence EXIT callback
+    multiRoleAuth("correspondent", "administrator", "principal", "viceprincipal", "accountant", "driver"),
+    autoStartTripV1);
+
+locationLogRoutes.post("/v1/trips/auto-end",     // fired by Flutter geofence ENTER callback
+    multiRoleAuth("correspondent", "administrator", "principal", "viceprincipal", "accountant", "driver"),
+    autoEndTripV1);
+
 
 locationLogRoutes.patch("/trips/:tripId/odometer",
     // multiRoleAuth("driver"),
