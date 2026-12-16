@@ -61,7 +61,7 @@ export const createClubVideo = async (req: RoleBasedRequest, res: Response) => {
         // 2. FORMAT UPLOAD DATA FOR VIDEO
         let videoDocument = null;
         if (videoFile) {
-            videoDocument = await formatUploadData(videoFile);
+            videoDocument = await formatUploadData(videoFile, schoolId);
         }
 
         // 3. FORMAT UPLOAD DATA FOR PDFs
@@ -69,7 +69,7 @@ export const createClubVideo = async (req: RoleBasedRequest, res: Response) => {
         if (pdfFiles.length > 0) {
             // Using Promise.all to format multiple PDFs concurrently if there is more than 1
             pdfDocuments = await Promise.all(
-                pdfFiles.map((pdf) => formatUploadData(pdf))
+                pdfFiles.map((pdf) => formatUploadData(pdf, schoolId))
             );
         }
         
@@ -124,7 +124,7 @@ export const updateClubVideoFile = async (req: RoleBasedRequest, res: Response) 
 
         // 3. Process Upload (Upload to S3)
         // This uses your helper to get { url, key, type, ... }
-        const newVideoData = await formatUploadData(file);
+        const newVideoData = await formatUploadData(file, req?.user?.schoolId!);
 
         // 4. Update Database
         // We strictly update ONLY the 'video' field
