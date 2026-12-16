@@ -3,9 +3,9 @@ import { allocateEc2Cost, allocateMongoCost } from "../../controllers/New_Contro
 import StudentNewModel from "../../models/New_Model/StudentModel/studentNew.model.js";
 import StudentRecordModel from "../../models/New_Model/StudentModel/StudentRecordModel/studentRecord.model.js";
 
-const MONGO_MONTHLY_BILL_USD = 0;      // update from Atlas billing each month (0 since you're under 512MB free tier)
-const EC2_COST_PER_HOUR_USD = 0.0259;  // t3.small on-demand rate
-const USD_TO_INR = 91.98;              // update this monthly/as needed
+export const MONGO_MONTHLY_BILL_USD = 0;      // update from Atlas billing each month (0 since you're under 512MB free tier)
+export const EC2_COST_PER_HOUR_USD = 0.0259;   // t3.small on-demand rate (in dollar)
+export const USD_TO_INR = 91.98;              // update this monthly/as needed
 
 const isLastDayOfMonth = (date: Date) => {
     const tomorrow = new Date(date);
@@ -13,35 +13,38 @@ const isLastDayOfMonth = (date: Date) => {
     return tomorrow.getDate() === 1;
 };
 
-cron.schedule("0 22 * * *", async () => {
-    const now = new Date();
-    if (!isLastDayOfMonth(now)) return;
+export const scheduleMonthlyUsageCron = () => {
 
-    console.log("Running monthly usage cron...");
+    cron.schedule("0 22 * * *", async () => {
+        const now = new Date();
+        if (!isLastDayOfMonth(now)) return;
 
-    try {
-        const studentCounts = await StudentNewModel.aggregate([
-            { $group: { _id: "$schoolId", count: { $sum: 1 } } }
-        ]);
+        console.log("Running monthly usage cron...");
 
-        const recordCounts = await StudentRecordModel.aggregate([
-            { $group: { _id: "$schoolId", count: { $sum: 1 } } }
-        ]);
+        try {
+            const studentCounts = await StudentNewModel.aggregate([
+                { $group: { _id: "$schoolId", count: { $sum: 1 } } }
+            ]);
 
-        const schools = studentCounts.map(c => ({
-            schoolId: c._id.toString(),
-            studentCount: c.count,
-            recordCount: recordCounts.find(r => r._id.toString() === c._id.toString())?.count ?? 0,
-        }));
+            const recordCounts = await StudentRecordModel.aggregate([
+                { $group: { _id: "$schoolId", count: { $sum: 1 } } }
+            ]);
 
-        const mongoMonthlyBillINR = MONGO_MONTHLY_BILL_USD * USD_TO_INR;
-        const ec2CostPerHourINR = EC2_COST_PER_HOUR_USD * USD_TO_INR;
+            const schools = studentCounts.map(c => ({
+                schoolId: c._id.toString(),
+                studentCount: c.count,
+                recordCount: recordCounts.find(r => r._id.toString() === c._id.toString())?.count ?? 0,
+            }));
 
-        await allocateMongoCost(mongoMonthlyBillINR, schools);
-        await allocateEc2Cost(ec2CostPerHourINR, now.getFullYear(), now.getMonth() + 1, schools);
+            const mongoMonthlyBillINR = MONGO_MONTHLY_BILL_USD * USD_TO_INR;
+            const ec2CostPerHourINR = EC2_COST_PER_HOUR_USD * USD_TO_INR;
 
-        console.log("Monthly usage cron completed.");
-    } catch (err) {
-        console.error("Monthly usage cron failed:", err);
-    }
-});
+            await allocateMongoCost(mongoMonthlyBillINR, schools);
+            await allocateEc2Cost(ec2CostPerHourINR, now.getFullYear(), now.getMonth() + 1, schools);
+
+            console.log("Monthly usage cron completed.");
+        } catch (err) {
+            console.error("Monthly usage cron failed:", err);
+        }
+    });
+};

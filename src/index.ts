@@ -84,6 +84,7 @@ import classficationRoutes from './routes/New_Routes/transport_routes/classifica
 import transportDetectionRuleRoutes from './routes/New_Routes/transport_routes/transportDetectionRule.routes.js';
 import aiFleetReportRoutes from './routes/New_Routes/transport_routes/aiFleetreport.routes.js';
 import monthlyUsageRoutes from './routes/New_Routes/monthlyUsage_routes/monthlyUsage.routes.js';
+import { scheduleMonthlyUsageCron } from './services/cron_services/monthlyUsageCron.js';
 
 
 
@@ -238,6 +239,6 @@ connectDB().then(() => {
     // scheduleFeeStatusRecomputeCron(); // 🌟 registers the 2 AM job
     scheduleAssignmentRevertCron();   // 🌟 registers the 00:05 job — reverts expired self-switches/substitutes
 
-    // scheduleMonthlyUsageCron(); // registers the 10 PM job (acts only on last day of month)
+    scheduleMonthlyUsageCron(); // registers the 10 PM job (acts only on last day of month)
 
 }).catch(err => console.log(err.message))

@@ -42,11 +42,11 @@ export const formatUploadData = async (file:any, schoolId:string) => {
 
 
 
-export const processFilesClub = async (filesArray:any[]) => {
+export const processFilesClub = async (filesArray:any[], schoolId:string) => {
     if (!filesArray || filesArray.length === 0) return [];
     return await Promise.all(
         filesArray.map(async (file) => {
-            const uploadData = await uploadFileToS3New(file);
+            const uploadData = await uploadFileToS3New({file, schoolId});
             const type = file.mimetype.startsWith("image") ? "image" : "pdf";
             return {
                 url: uploadData.url,

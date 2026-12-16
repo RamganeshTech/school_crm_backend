@@ -346,7 +346,7 @@ Strict Rules:
             }
         });
 
-        // console.log("response", response)
+        console.log("response", response)
 
         // 4. Parse the AI Response (Note: response.text is a property now)
         const aiGeneratedData = JSON.parse(response.text!);
@@ -381,7 +381,7 @@ Strict Rules:
 
         res.status(201).json({
             ok: true,
-            message: "AI Quiz generated via Gemini 2.0 successfully",
+            message: "AI Quiz generated with AI successfully",
             data: newQuiz
         });
 

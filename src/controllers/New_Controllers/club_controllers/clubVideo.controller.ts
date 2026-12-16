@@ -220,7 +220,7 @@ export const uploadClubPDF = async (req: RoleBasedRequest, res: Response) => {
             return res.status(400).json({ ok: false, message: "No PDF files provided for uploading." });
         }
 
-        const uploadedPdfs = await processFilesClub(files);
+        const uploadedPdfs = await processFilesClub(files, req.user?.schoolId!);
 
 
         // 4. Update Database

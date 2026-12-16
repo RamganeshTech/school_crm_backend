@@ -512,7 +512,7 @@ export const upsertEmployeeProfile = async (req: RoleBasedRequest, res: Response
         // 🌟 NEW: Helper function to avoid repeating the S3 upload logic
         const processSingleDoc = async (file: any) => {
             if (!file) return null;
-            const uploadData = await uploadFileToS3New(file);
+            const uploadData = await uploadFileToS3New({file, schoolId});
             let fileType = "pdf";
             if (file.mimetype.startsWith("image/")) fileType = "image";
 
@@ -541,7 +541,7 @@ export const upsertEmployeeProfile = async (req: RoleBasedRequest, res: Response
 
         const newDocuments = await Promise.all(
             documentFiles.map(async (file: any) => {
-                const uploadData = await uploadFileToS3New(file);
+                const uploadData = await uploadFileToS3New({file, schoolId});
                 let fileType = "pdf";
                 if (file.mimetype.startsWith("image/")) fileType = "image";
                 else if (file.mimetype.startsWith("video/")) fileType = "video";
@@ -563,7 +563,7 @@ export const upsertEmployeeProfile = async (req: RoleBasedRequest, res: Response
         if (hasSalaryInput) {
             let salaryFileData: any = null;
             if (salarySlipFile) {
-                const uploadData = await uploadFileToS3New(salarySlipFile);
+                const uploadData = await uploadFileToS3New({file:salarySlipFile, schoolId});
                 let fileType: "pdf" | "image" = "pdf";
                 if (salarySlipFile.mimetype.startsWith("image/")) fileType = "image";
 
