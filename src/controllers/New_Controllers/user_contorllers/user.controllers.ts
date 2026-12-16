@@ -902,7 +902,8 @@ export const updateProfileImg = async (req: RoleBasedRequest, res: Response) => 
 
     let uploadedImage = null;
     if (file) {
-      const uploadedData = await uploadFileToS3New(file);
+      // const uploadedData = await uploadFileToS3New(file);
+      const uploadedData = await  uploadFileToS3New({ file: file, schoolId: req?.user?.schoolId! });
       // const type = file.mimetype.startsWith("image") ? "image" : "pdf";
 
       uploadedImage = {

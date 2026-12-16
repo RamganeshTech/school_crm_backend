@@ -2,6 +2,7 @@ import { type Request, type Response } from "express";
 import mongoose from "mongoose";
 import { uploadFileToS3New } from "../../../utils/s4UploadsNew.js";
 import { BusModel, type IStatutoryDocument } from "../../../models/New_Model/transport_model/bus.model.js";
+import type { RoleBasedRequest } from "../../../utils/types.js";
 // import { BusModel, IStatutoryDocument } from "./Bus.model";
 
 /**
@@ -19,8 +20,9 @@ import { BusModel, type IStatutoryDocument } from "../../../models/New_Model/tra
  * ])
  */
 
-const buildUpload = async (file: any) => {
-    const uploadData = await uploadFileToS3New(file);
+const buildUpload = async (file: any, schoolId: string) => {
+    // const uploadData = await uploadFileToS3New(file);
+    const uploadData = await uploadFileToS3New({ file: file, schoolId: schoolId! });
 
     let fileType: "image" | "pdf" | "video" = "pdf";
     if (file.mimetype.startsWith("image/")) fileType = "image";
@@ -106,7 +108,11 @@ export const createBus = async (req: Request, res: Response) => {
         const builtDocuments = await Promise.all(
             documentsPayload.map(async (doc, index) => {
                 const docFiles = files.filter((f) => f.fieldname === `statutoryDocuments_${index}`);
-                const uploadedFiles = docFiles.length ? await Promise.all(docFiles.map(buildUpload)) : [];
+                // const uploadedFiles = docFiles.length ? await Promise.all(docFiles.map(buildUpload)) : [];
+                const uploadedFiles = docFiles.length
+                    ? await Promise.all(docFiles.map((f) => buildUpload(f, schoolId)))
+                    : [];
+
 
                 return {
                     documentName: doc.documentName ?? null,
@@ -151,7 +157,7 @@ export const getAllBuses = async (req: Request, res: Response) => {
         // const { schoolId, operationalStatus, search } = req.query;
         const { schoolId, operationalStatus, search, nextServiceFrom, nextServiceTo } = req.query;
 
-      const filter: any = {};
+        const filter: any = {};
         if (schoolId) filter.schoolId = schoolId;
         if (operationalStatus) filter.operationalStatus = operationalStatus;
 
@@ -223,7 +229,7 @@ export const getBusById = async (req: Request, res: Response) => {
 };
 
 
-export const updateBus = async (req: Request, res: Response) => {
+export const updateBus = async (req: RoleBasedRequest, res: Response) => {
     try {
         const { id } = req.params;
 
@@ -286,10 +292,14 @@ export const updateBus = async (req: Request, res: Response) => {
                         (f) => f.fieldname === `statutoryDocuments_${index}`
                     );
 
-                    const uploadedFiles = docFiles.length
-                        ? await Promise.all(docFiles.map(buildUpload))
-                        : [];
+                    // const uploadedFiles = docFiles.length
+                    //     ? await Promise.all(docFiles.map(buildUpload))
+                    //     : [];
 
+
+                    const uploadedFiles = docFiles.length
+                        ? await Promise.all(docFiles.map((f) => buildUpload(f, req.user?.schoolId!)))
+                        : [];
                     if (doc._id) {
                         // Update existing document
                         const existingIndex = updatedDocuments.findIndex(

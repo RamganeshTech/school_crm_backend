@@ -11,9 +11,10 @@ import { archiveData } from "../deleteArchieve_controller/deleteArchieve.control
 // import { archiveData } from "../deleteArchieve_controller/deleteArchieve.controller.js";
 
 // Helper function to format the file object for your UploadSchema
-export const formatUploadData = async (file:any) => {
+export const formatUploadData = async (file:any, schoolId:string) => {
     if (!file) return null;
-    const uploadData = await uploadFileToS3New(file);
+    // const uploadData = await uploadFileToS3New(file);
+    const uploadData = await uploadFileToS3New({ file: file, schoolId: schoolId });
     // const type = file.mimetype.startsWith("image") ? "image" : "video";
 
     // Determine the correct file type based on the mimetype
@@ -78,7 +79,7 @@ export const createClub = async (req: RoleBasedRequest, res: Response) => {
         let thumbnailData = null;
 
         if (file) {
-            thumbnailData = await formatUploadData(file);
+            thumbnailData = await formatUploadData(file, req?.user?.schoolId!);
         }
 
         const newClub = new ClubMainModel({
@@ -241,7 +242,7 @@ export const updateClubThumbnail = async (req: RoleBasedRequest, res: Response) 
         }
 
         // 2. Format the new thumbnail data
-        const newThumbnail = await formatUploadData(req.file);
+        const newThumbnail = await formatUploadData(req.file, req.user?.schoolId!);
 
         // 3. Find and Update
         const updatedClub = await ClubMainModel.findByIdAndUpdate(

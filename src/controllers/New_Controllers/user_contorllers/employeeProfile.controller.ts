@@ -60,7 +60,8 @@ export const createEmployeeProfile = async (req: RoleBasedRequest, res: Response
         if (req.files && (req?.files?.length as number) > 0) {
             attachments = await Promise.all(
                 (req.files as []).map(async (file: any) => {
-                    const uploadData = await uploadFileToS3New(file);
+                    // const uploadData = await uploadFileToS3New(file);
+                    const uploadData = await  uploadFileToS3New({ file: file, schoolId: schoolId! });
 
                     // Determine Type
                     let fileType = "pdf";
@@ -289,7 +290,7 @@ export const addEmployeeDocuments = async (req: RoleBasedRequest, res: Response)
 
         const newAttachments = await Promise.all(
             (req.files as any[]).map(async (file: any) => {
-                const uploadData = await uploadFileToS3New(file);
+                const uploadData = await  uploadFileToS3New({ file: file, schoolId: req?.user?.schoolId! });
 
                 let fileType = "pdf";
                 if (file.mimetype.startsWith("image/")) fileType = "image";
@@ -386,7 +387,7 @@ export const addSalarySlip = async (req: RoleBasedRequest, res: Response) => {
 
         if (hasFile) {
             const file = req.file as any;
-            const uploadData = await uploadFileToS3New(file);
+            const uploadData = await  uploadFileToS3New({ file: file, schoolId: req?.user?.schoolId! });
 
             let fileType: "pdf" | "image" = "pdf";
             if (file.mimetype.startsWith("image/")) fileType = "image";

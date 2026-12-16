@@ -16,8 +16,8 @@ export interface IUpload {
 }
 
 
- export type IUserRole = "correspondent" | "teacher" | "principal" | "viceprincipal" | "administrator" | "parent" | "accountant" | "driver" | null;
- 
+export type IUserRole = "correspondent" | "teacher" | "principal" | "viceprincipal" | "administrator" | "parent" | "accountant" | "driver" | null;
+
 export interface IUser extends Document {
   email?: string;
   userName: string;
@@ -27,6 +27,7 @@ export interface IUser extends Document {
   schoolCode?: string | null;
   schoolId: Types.ObjectId | null;
   busId: Types.ObjectId | null
+  lastGeoPlaceId: Types.ObjectId | null
   lastGeofenceEventAt: Date;
   isPlatformAdmin?: boolean;
   assignments: IUserAssignment[];
@@ -54,7 +55,7 @@ const uploadSchema = new Schema<IUpload>({
 
 const userSchema = new Schema<IUser>(
   {
-    email: { type: String, default: ""},
+    email: { type: String, default: "" },
     userName: { type: String, required: true },
     password: { type: String, required: true },
 
@@ -63,15 +64,16 @@ const userSchema = new Schema<IUser>(
       // required: true, 
       // enum: ["correspondent", "teacher", "principal", "viceprincipal", "administrator", "parent", "accountant", null]
     },
-    phoneNo: { type: String,  default: "" },
+    phoneNo: { type: String, default: "" },
     schoolCode: { type: String, default: null },
     schoolId: { type: mongoose.Schema.ObjectId, default: null, ref: "SchoolModel" },
     isPlatformAdmin: { type: Boolean }, // internal field for conditional storage
     profileImage: {
       type: uploadSchema, default: null
     },
-    busId: {type:mongoose.Schema.Types.ObjectId, ref: "BusModel", default: null },
+    busId: { type: mongoose.Schema.Types.ObjectId, ref: "BusModel", default: null },
     lastGeofenceEventAt: { type: Date, default: null },
+    lastGeoPlaceId: { type: Types.ObjectId, ref: "GeoFenceModel", default: null },
 
     fcmTokens: [{ type: String }], // one user can have multiple devices
 

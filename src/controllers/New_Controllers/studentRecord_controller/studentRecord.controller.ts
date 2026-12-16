@@ -26,11 +26,11 @@ import { ALLOWED_MODULE_VALUES } from '../../../constants/constant.js';
 
 
 
-const processFiles = async (filesArray: any[]) => {
+const processFiles = async (filesArray: any[], schoolId:string) => {
     if (!filesArray || filesArray.length === 0) return [];
     return await Promise.all(
         filesArray.map(async (file) => {
-            const uploadData = await uploadFileToS3New(file);
+            const uploadData = await uploadFileToS3New({file, schoolId});
             const type = file.mimetype.startsWith("image") ? "image" : "pdf";
             return {
                 url: uploadData.url,
@@ -523,7 +523,7 @@ export const collectFeeAndManageRecord = async (req: RoleBasedRequest, res: Resp
 
 
 
-            const uploadedProof = await processFiles(files);
+            const uploadedProof = await processFiles(files, schoolId);
 
             // --- CHANGED FROM .create() TO new Model() ---
             const newReceiptEntry = new FeeTransactionModel({
@@ -1162,7 +1162,7 @@ export const collectFeeAndManageRecordV1 = async (req: RoleBasedRequest, res: Re
         if (payingAmount > 0) {
             const receiptNo = await generateReceiptNo(schoolId, session);
             const status = paymentMode.toLowerCase() === "cheque" ? "pending" : "success";
-            const uploadedProof = await processFiles(files);
+            const uploadedProof = await processFiles(files, schoolId);
 
             const newReceiptEntry = new FeeTransactionModel({
                 schoolId, studentId, recordId: studentRecord._id,
@@ -1760,7 +1760,8 @@ export const applyConcession = async (req: RoleBasedRequest, res: Response) => {
 
         let proofObj: any | null = null;
         if (file) {
-            const uploadResult = await uploadFileToS3New(file);
+            // const uploadResult = await uploadFileToS3New(file);
+            const uploadResult = await  uploadFileToS3New({ file: file, schoolId: schoolId! });
             proofObj = {
                 type: file.mimetype.startsWith("image") ? "image" : "pdf",
                 key: uploadResult.key,
@@ -2147,7 +2148,8 @@ export const applyConcessionV1 = async (req: RoleBasedRequest, res: Response) =>
         // ── 14. UPLOAD PROOF ─────────────────────────────────────────────
         let proofObj: any | null = null;
         if (file) {
-            const uploadResult = await uploadFileToS3New(file);
+            // const uploadResult = await uploadFileToS3New(file);
+            const uploadResult = await uploadFileToS3New({ file: file, schoolId: schoolId! });
             proofObj = {
                 type: file.mimetype.startsWith("image") ? "image" : "pdf",
                 key: uploadResult.key,
@@ -2580,7 +2582,8 @@ export const uploadConcessionProof = async (req: RoleBasedRequest, res: Response
         }
 
         // 2. Upload
-        const uploadResult = await uploadFileToS3New(file);
+        // const uploadResult = await uploadFileToS3New(file);
+        const uploadResult = await  uploadFileToS3New({ file: file, schoolId: schoolId! });
         const proofObj = {
             _id: new mongoose.Types.ObjectId(),
             type: file.mimetype.startsWith("image") ? "image" : "pdf",

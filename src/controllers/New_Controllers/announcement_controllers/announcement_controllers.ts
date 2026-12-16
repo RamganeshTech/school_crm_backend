@@ -123,7 +123,7 @@ export const createAnnouncement = async (req: RoleBasedRequest, res: Response) =
         if (req.files && (req?.files?.length as number) > 0) {
             attachments = await Promise.all(
                 (req.files as []).map(async (file: any) => {
-                    const uploadData = await uploadFileToS3New(file);
+                    const uploadData = await uploadFileToS3New({ file: file, schoolId });
 
                     // Determine Type
                     let fileType = "pdf";
@@ -177,10 +177,10 @@ export const createAnnouncement = async (req: RoleBasedRequest, res: Response) =
             // Notification.targetAudience is a single value, so fan out one Notification doc per audience
             for (const audience of parsedAudience) {
                 if (audience === 'student') continue; // Notification model doesn't have a 'student' audience yet — flag if needed
-                
+
                 // 1. SET THE DYNAMIC PATH BASED ON THE AUDIENCE ITERATION
-                const dynamicPath = audience === 'parent' 
-                    ? '/dashboard/student/announcement' 
+                const dynamicPath = audience === 'parent'
+                    ? '/dashboard/student/announcement'
                     : '/dashboard/announcement';
                 await createNotification(req, {
                     type: 'announcement',
@@ -602,7 +602,9 @@ export const addAnnouncementAttachments = async (req: RoleBasedRequest, res: Res
         // 4. Upload Files
         const newAttachments: any = await Promise.all(
             (req.files as any[]).map(async (file) => {
-                const uploadData = await uploadFileToS3New(file);
+                // const uploadData = await uploadFileToS3New(file);
+                const uploadData = await uploadFileToS3New({ file: file, schoolId: req?.user?.schoolId! });
+
 
                 let fileType = "pdf";
                 if (file.mimetype.startsWith("image/")) fileType = "image";

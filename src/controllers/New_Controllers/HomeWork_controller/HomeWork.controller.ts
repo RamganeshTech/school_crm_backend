@@ -8,11 +8,13 @@ import { archiveData } from "../deleteArchieve_controller/deleteArchieve.control
 
 
 
-const processFiles = async (filesArray: any[]) => {
+const processFiles = async (filesArray: any[], schoolId: string) => {
     if (!filesArray || filesArray.length === 0) return [];
     return await Promise.all(
         filesArray.map(async (file) => {
-            const uploadData = await uploadFileToS3New(file);
+            // const uploadData = await uploadFileToS3New(file);
+            const uploadData = await uploadFileToS3New({ file, schoolId }); // pass schoolId here
+
             const type = file.mimetype.startsWith("image") ? "image" : "pdf";
             return {
                 url: uploadData.url,
@@ -58,7 +60,7 @@ export const createHomework = async (req: RoleBasedRequest, res: Response) => {
             }
         }
 
-        const uploadedAttachments = await processFiles(files);
+        const uploadedAttachments = await processFiles(files, schoolId);
 
         const newSubjectEntry = {
             subjectName,
@@ -141,7 +143,7 @@ export const addHomeworkAttachments = async (req: RoleBasedRequest, res: Respons
 
         const teacherId = req.user!._id
 
-        const newFiles = await processFiles(files);
+        const newFiles = await processFiles(files, req?.user?.schoolId!);
 
         const result = await HomeworkModel.findOneAndUpdate(
             { _id: homeworkId, "subjects._id": subjectId },

@@ -93,7 +93,8 @@ export const createStudentProfile = async (req: RoleBasedRequest, res: Response)
         // 2. Handle Image Upload (Optional)
         let uploadedImage = null;
         if (file) {
-            const uploadedData = await uploadFileToS3New(file);
+            // const uploadedData = await uploadFileToS3New(file);
+            const uploadedData = await uploadFileToS3New({ file: file, schoolId: schoolId! });
             const type = file.mimetype.startsWith("image") ? "image" : "pdf";
 
             uploadedImage = {
@@ -215,7 +216,9 @@ export const updateStudent = async (req: RoleBasedRequest, res: Response) => {
         const file = req.file;
 
         if (file) {
-            const uploadedData = await uploadFileToS3New(file);
+            // const uploadedData = await uploadFileToS3New(file);
+            const uploadedData = await  uploadFileToS3New({ file: file, schoolId: req?.user?.schoolId! });
+
             const type = file.mimetype.startsWith("image") ? "image" : "pdf";
 
             updates.studentImage = {
@@ -347,11 +350,12 @@ export const updateStudent = async (req: RoleBasedRequest, res: Response) => {
 };
 
 
-const processFiles = async (filesArray: any[]) => {
+const processFiles = async (filesArray: any[], schoolId:string) => {
     if (!filesArray || filesArray.length === 0) return [];
     return await Promise.all(
         filesArray.map(async (file) => {
-            const uploadData = await uploadFileToS3New(file);
+            // const uploadData = await uploadFileToS3New(file);
+            const uploadData = await  uploadFileToS3New({ file: file, schoolId: schoolId! });
             const type = file.mimetype.startsWith("image") ? "image" : "pdf";
             return {
                 url: uploadData.url,
@@ -375,7 +379,7 @@ export const uploadStudentFiles = async (req: RoleBasedRequest, res: Response) =
 
         const files: any = req.files;
 
-        const uploadedFiles = await processFiles(files);
+        const uploadedFiles = await processFiles(files, req.user?.schoolId!);
 
 
         const updatedStudent = await StudentNewModel.findByIdAndUpdate(

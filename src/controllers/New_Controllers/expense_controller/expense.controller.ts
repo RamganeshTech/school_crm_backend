@@ -10,11 +10,11 @@ import type { Response } from "express";
 import { createAuditLog } from "../audit_controllers/audit.controllers.js";
 import { archiveData } from "../deleteArchieve_controller/deleteArchieve.controller.js";
 
-const processFiles = async (filesArray: any[]) => {
+const processFiles = async (filesArray: any[], schoolId:string) => {
     if (!filesArray || filesArray.length === 0) return [];
     return await Promise.all(
         filesArray.map(async (file) => {
-            const uploadData = await uploadFileToS3New(file);
+            const uploadData = await uploadFileToS3New({file, schoolId});
             const type = file.mimetype.startsWith("image") ? "image" : "pdf";
             return {
                 url: uploadData.url,
@@ -95,8 +95,8 @@ export const addExpense = async (req: RoleBasedRequest, res: Response) => {
         }
 
         // Process both arrays (Bills and Work Photos)
-        const uploadedBills = await processFiles(billFiles);
-        const uploadedWorkPhotos = await processFiles(workFiles);
+        const uploadedBills = await processFiles(billFiles, schoolId);
+        const uploadedWorkPhotos = await processFiles(workFiles, schoolId);
 
 
 
@@ -435,8 +435,8 @@ export const updateExpense = async (req: RoleBasedRequest, res: Response) => {
             }
         }
 
-        const uploadedBills = await processFiles(newBillFiles);
-        const uploadedWorkPhotos = await processFiles(newWorkFiles);
+        const uploadedBills = await processFiles(newBillFiles, schoolId);
+        const uploadedWorkPhotos = await processFiles(newWorkFiles, schoolId);
 
         // 5. Update Fields
         // We use || to keep existing values if not provided in update

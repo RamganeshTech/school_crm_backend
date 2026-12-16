@@ -6,6 +6,7 @@ import { DriverModel, type IDriverDocument } from "../../../models/New_Model/tra
 import SchoolModel from "../../../models/New_Model/SchoolModel/schoolModel.model.js";
 import UserModel from "../../../models/New_Model/UserModel/userModel.model.js";
 import bcrypt from 'bcrypt';
+import type { RoleBasedRequest } from "../../../utils/types.js";
 
 // import { DriverModel, IUpload, IDriverDocument } from "./Driver.model";
 // import { uploadFileToS3New, deleteFileFromS3New } from "../utils/s3"; // adjust path to your actual S3 util
@@ -65,8 +66,8 @@ const assertValidDriverDocuments = (documents: any[]) => {
 };
 
 
-const buildUpload = async (file: any): Promise<IUpload & { _id: Types.ObjectId }> => {
-    const uploadData = await uploadFileToS3New(file);
+const buildUpload = async (file: any, schoolId: string): Promise<IUpload & { _id: Types.ObjectId }> => {
+    const uploadData = await uploadFileToS3New({ file: file, schoolId: schoolId });
 
     let fileType: "image" | "pdf" | "video" = "pdf";
     if (file.mimetype.startsWith("image/")) fileType = "image";
@@ -126,14 +127,18 @@ export const createDriver = async (req: Request, res: Response) => {
         let photo: IUpload | null = null;
         const photoFile = files.find((f) => f.fieldname === "photo");
         if (photoFile) {
-            photo = await buildUpload(photoFile);
+            photo = await buildUpload(photoFile, schoolId);
         }
 
         // build documents array with matched files (documents_<index>)
         const builtDocuments = await Promise.all(
             documentsPayload.map(async (doc, index) => {
                 const docFiles = files.filter((f) => f.fieldname === `documents_${index}`);
-                const uploadedFiles = docFiles.length ? await Promise.all(docFiles.map(buildUpload)) : [];
+                // const uploadedFiles = docFiles.length ? await Promise.all(docFiles.map(buildUpload)) : [];
+
+                const uploadedFiles = docFiles.length
+                    ? await Promise.all(docFiles.map((f) => buildUpload(f, schoolId)))
+                    : [];
 
                 return {
                     _id: new mongoose.Types.ObjectId(),
@@ -203,7 +208,7 @@ export const createDriverV1 = async (req: Request, res: Response) => {
             return res.status(400).json({ ok: false, message: "Either email or phoneNo is required" });
         }
 
-         if (!password.trim()) {
+        if (!password.trim()) {
             return res.status(400).json({ ok: false, message: "password is required" });
         }
 
@@ -234,14 +239,17 @@ export const createDriverV1 = async (req: Request, res: Response) => {
         let profileImage: IUpload | null = null;
         const photoFile = files.find((f) => f.fieldname === "photo");
         if (photoFile) {
-            profileImage = await buildUpload(photoFile);
+            profileImage = await buildUpload(photoFile, schoolId);
         }
 
         // build driver documents array with matched files (documents_<index>)
         const builtDocuments = await Promise.all(
             documentsPayload.map(async (doc, index) => {
                 const docFiles = files.filter((f) => f.fieldname === `documents_${index}`);
-                const uploadedFiles = docFiles.length ? await Promise.all(docFiles.map(buildUpload)) : [];
+                // const uploadedFiles = docFiles.length ? await Promise.all(docFiles.map(buildUpload)) : [];
+                const uploadedFiles = docFiles.length
+                    ? await Promise.all(docFiles.map((f) => buildUpload(f, schoolId!)))
+                    : [];
 
                 return {
                     _id: new mongoose.Types.ObjectId(),
@@ -254,7 +262,7 @@ export const createDriverV1 = async (req: Request, res: Response) => {
             })
         );
 
-             const hashedPassword = await bcrypt.hash(password?.trim(), 10);
+        const hashedPassword = await bcrypt.hash(password?.trim(), 10);
 
         let newUser: any;
         let newDriver: any;
@@ -433,7 +441,7 @@ export const getDriverById = async (req: Request, res: Response) => {
 
 // ---------- UPDATE (text fields + photo + document files, merged) ----------
 
-export const updateDriver = async (req: Request, res: Response) => {
+export const updateDriver = async (req: RoleBasedRequest, res: Response) => {
     try {
         const { id } = req.params;
 
@@ -490,7 +498,10 @@ export const updateDriver = async (req: Request, res: Response) => {
             await Promise.all(
                 documentsPayload.map(async (doc: any, index: number) => {
                     const docFiles = files.filter((f) => f.fieldname === `documents_${index}`);
-                    const uploadedFiles = docFiles.length ? await Promise.all(docFiles.map(buildUpload)) : [];
+                    // const uploadedFiles = docFiles.length ? await Promise.all(docFiles.map(buildUpload)) : [];
+                    const uploadedFiles = docFiles.length
+                        ? await Promise.all(docFiles.map((f) => buildUpload(f, req?.user?.schoolId!)))
+                        : [];
 
                     if (doc._id) {
                         // updating an existing row (rename, change detail/expiry/status, and/or add more files)

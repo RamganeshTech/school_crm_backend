@@ -29,56 +29,101 @@ const upload = multer({
 });
 
 // 2. Helper to Generate Unique Key
-const generateS3Key = (originalName: string, folder: any) => {
+// const generateS3Key = (originalName: string, folder: any) => {
+//   const ext = path.extname(originalName);
+//   const uniqueId = uuidv4(); // Generates a random string like '1b9d6bcd-...'
+//   return `${folder}/${uniqueId}${ext}`;
+// };
+
+// // 3. The Main Upload Function (To be called from Controller)
+// const uploadFileToS3New = async (file: any) => {
+//   let fileBuffer = file.buffer;
+//   let contentType = file.mimetype;
+//   let folder = "others";
+
+//   // --- LOGIC: PROCESS BASED ON TYPE ---
+
+//   // A. Handle Images (Optimize with Sharp)
+//   if (file.mimetype.startsWith("image/")) {
+//     folder = "images";
+//     fileBuffer = await sharp(file.buffer)
+//       .resize(800, 800, { fit: "inside", withoutEnlargement: true })
+//       .jpeg({ quality: 80 })
+//       .toBuffer();
+//     contentType = "image/jpeg"; // We converted it to jpeg
+//   }
+
+//   // B. Handle PDFs
+//   else if (file.mimetype === "application/pdf") {
+//     folder = "pdfs";
+//   }
+
+//   // C. Handle Videos
+//   else if (file.mimetype.startsWith("video/")) {
+//     folder = "videos";
+//   }
+
+//   // Generate Key
+//   const key = generateS3Key(file.originalname, folder);
+
+//   const params = {
+//     Bucket: S3_BUCKET,
+//     Key: key,
+//     Body: fileBuffer,
+//     ContentType: contentType,
+//     // ACL: 'public-read' // Uncomment only if you want files public
+//   };
+
+//   const uploadResult = await s3.upload(params).promise();
+
+//   return {
+//     url: uploadResult.Location, // Public URL (if public)
+//     key: uploadResult.Key,      // Internal Key (needed for signed URLs/deleting)
+//     type: file.mimetype,
+//     originalName: file.originalname
+//   };
+// };
+
+// 2. Helper to Generate Unique Key
+const generateS3Key = (originalName: string, folder: any, schoolId: string) => {
   const ext = path.extname(originalName);
-  const uniqueId = uuidv4(); // Generates a random string like '1b9d6bcd-...'
-  return `${folder}/${uniqueId}${ext}`;
+  const uniqueId = uuidv4();
+  return `${schoolId || "na"}/${folder}/${uniqueId}${ext}`;
 };
 
-// 3. The Main Upload Function (To be called from Controller)
-const uploadFileToS3New = async (file: any) => {
+// 3. The Main Upload Function
+const uploadFileToS3New = async ({file, schoolId} : {file: any, schoolId: string}) => {
   let fileBuffer = file.buffer;
   let contentType = file.mimetype;
   let folder = "others";
 
-  // --- LOGIC: PROCESS BASED ON TYPE ---
-
-  // A. Handle Images (Optimize with Sharp)
   if (file.mimetype.startsWith("image/")) {
     folder = "images";
     fileBuffer = await sharp(file.buffer)
       .resize(800, 800, { fit: "inside", withoutEnlargement: true })
       .jpeg({ quality: 80 })
       .toBuffer();
-    contentType = "image/jpeg"; // We converted it to jpeg
-  }
-
-  // B. Handle PDFs
-  else if (file.mimetype === "application/pdf") {
+    contentType = "image/jpeg";
+  } else if (file.mimetype === "application/pdf") {
     folder = "pdfs";
-  }
-
-  // C. Handle Videos
-  else if (file.mimetype.startsWith("video/")) {
+  } else if (file.mimetype.startsWith("video/")) {
     folder = "videos";
   }
 
-  // Generate Key
-  const key = generateS3Key(file.originalname, folder);
+  const key = generateS3Key(file.originalname, folder, schoolId); // pass schoolId here
 
   const params = {
     Bucket: S3_BUCKET,
     Key: key,
     Body: fileBuffer,
     ContentType: contentType,
-    // ACL: 'public-read' // Uncomment only if you want files public
   };
 
   const uploadResult = await s3.upload(params).promise();
 
   return {
-    url: uploadResult.Location, // Public URL (if public)
-    key: uploadResult.Key,      // Internal Key (needed for signed URLs/deleting)
+    url: uploadResult.Location,
+    key: uploadResult.Key,
     type: file.mimetype,
     originalName: file.originalname
   };
@@ -86,7 +131,7 @@ const uploadFileToS3New = async (file: any) => {
 
 // 4. Download Helper (Generate Signed URL)
 // This generates a temporary link valid for 15 minutes
-const getSignedUrlForKey = (key:any) => {
+const getSignedUrlForKey = (key: any) => {
   const params = {
     Bucket: S3_BUCKET,
     Key: key,

@@ -103,7 +103,9 @@ export const createSchool = async (req: RoleBasedRequest, res: Response) => {
 
 
     if (file) {
-      const uploadResult = await uploadFileToS3New(file);
+      // const uploadResult = await uploadFileToS3New(file);
+      const uploadResult = await uploadFileToS3New({ file: file, schoolId: req?.user?.schoolId! });
+      
       uploadedLogo = {
         type: file.mimetype.startsWith("image") ? "image" : "pdf",
         key: uploadResult.key,
@@ -320,7 +322,9 @@ export const updateSchoolLogo = async (req: RoleBasedRequest, res: Response) => 
     //   url: uploadedUrl,
     // }
 
-    const uploadResult = await uploadFileToS3New(file);
+    // const uploadResult = await uploadFileToS3New(file);
+    const uploadResult = await uploadFileToS3New({ file: file, schoolId: req?.user?.schoolId! });
+    
     let uploadedLogo = {
       type: file.mimetype.startsWith("image") ? "image" : "pdf",
       key: uploadResult.key,

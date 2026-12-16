@@ -22,6 +22,8 @@ export interface IThresholds {
     maxTripHours: number;
     escalateUnansweredHours: number;
     learningPeriodSchoolDays: number;
+    minVehicleSpeedKmh: number;
+    minTripDurationMin: number;
     minRecurrenceForRouteSuggestion: number;
     minUnmatchedCorridorKm: number;
     minUnmatchedPointDwellMin: number;
@@ -55,6 +57,9 @@ export const DEFAULT_THRESHOLDS: IThresholds = Object.freeze({
     maxTripHours: 6,
     escalateUnansweredHours: 24,
     learningPeriodSchoolDays: 10,
+
+    minVehicleSpeedKmh: 15, 
+    minTripDurationMin : 3, 
 
     minRecurrenceForRouteSuggestion: 2,  //occurrences before Gemini gets called
     minUnmatchedCorridorKm: 0.3,         // ignore unmatched segments shorter than this (GPS jitter / tiny detour, not a real route
@@ -110,6 +115,8 @@ const ThresholdsSchema = new Schema<IThresholds>(
         maxTripHours: { type: Number, default: DEFAULT_THRESHOLDS.maxTripHours, min: 1 },
         escalateUnansweredHours: { type: Number, default: DEFAULT_THRESHOLDS.escalateUnansweredHours, min: 1 },
         learningPeriodSchoolDays: { type: Number, default: DEFAULT_THRESHOLDS.learningPeriodSchoolDays, min: 1 },
+        minVehicleSpeedKmh: { type: Number, default: DEFAULT_THRESHOLDS.minVehicleSpeedKmh, min: 1 },
+        minTripDurationMin : { type: Number, default: DEFAULT_THRESHOLDS.minTripDurationMin , min: 1 },
         minRecurrenceForRouteSuggestion: { type: Number, default: DEFAULT_THRESHOLDS.minRecurrenceForRouteSuggestion, min: 1 },
         minUnmatchedCorridorKm: { type: Number, default: DEFAULT_THRESHOLDS.minUnmatchedCorridorKm, min: 1 },
         minUnmatchedPointDwellMin: { type: Number, default: DEFAULT_THRESHOLDS.minUnmatchedPointDwellMin, min: 1 },

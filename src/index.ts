@@ -83,6 +83,7 @@ import fleetIntelligenceRoutes from './routes/New_Routes/transport_routes/fleetI
 import classficationRoutes from './routes/New_Routes/transport_routes/classification.routes.js';
 import transportDetectionRuleRoutes from './routes/New_Routes/transport_routes/transportDetectionRule.routes.js';
 import aiFleetReportRoutes from './routes/New_Routes/transport_routes/aiFleetreport.routes.js';
+import monthlyUsageRoutes from './routes/New_Routes/monthlyUsage_routes/monthlyUsage.routes.js';
 
 
 
@@ -175,6 +176,8 @@ app.use('/api/transport/fleet-intelligence', fleetIntelligenceRoutes)
 app.use('/api/transport/classification', classficationRoutes)
 app.use('/api/transport/transport-detection-rule', transportDetectionRuleRoutes)
 app.use('/api/transport/ai-fleet-reports', aiFleetReportRoutes)
+
+app.use('/api/performace-measurement/monthly-usage', monthlyUsageRoutes)
 
 
 app.use('/api/premises', premisesRoutes)

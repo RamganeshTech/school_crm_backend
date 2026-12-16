@@ -5,9 +5,12 @@ import { DailyTripLogModel } from "../../../models/New_Model/transport_model/dai
 import { createAuditLog } from "../audit_controllers/audit.controllers.js";
 import { LocationLogModel } from "../../../models/New_Model/transport_model/locationLog.model.js";
 import { getIO } from "../../../config/socket.js";
-import {  runTripAnomalyAnalysisClassfication } from "./classification_controller/classification.controller.js";
+import { runTripAnomalyAnalysisClassfication } from "./classification_controller/classification.controller.js";
 import UserModel from "../../../models/New_Model/UserModel/userModel.model.js";
 import { runGeofenceCandidateDetection } from "./geoFence_controller/geoFenceCandidate.controller.js";
+import { TransportDetectionConfigModel } from "../../../models/New_Model/transport_model/transportDetectionThreshold.model.js";
+import GeoFenceModel from "../../../models/New_Model/transport_model/geoFence.model.js";
+import SchoolModel from "../../../models/New_Model/SchoolModel/schoolModel.model.js";
 
 
 const MIN_ACCURACY_METERS = 50;
@@ -48,7 +51,7 @@ export async function handleLocationPing(data: {
 
         if (data.accuracy > MIN_ACCURACY_METERS) {
             usedForDistance = false;
-        // } else if (trip.lastTrackedPoint) {
+            // } else if (trip.lastTrackedPoint) {
         } else if (trip.lastTrackedPoint?.lat !== undefined && trip.lastTrackedPoint?.lng !== undefined) {
 
             const segKm = haversineKm(trip.lastTrackedPoint, point);
@@ -67,7 +70,7 @@ export async function handleLocationPing(data: {
 
         await LocationLogModel.create({
             schoolId: trip.schoolId,
-            testing:true,
+            testing: true,
             tripId: trip._id, busId: data.busId, ...point,
             speed: data.speed, accuracy: data.accuracy, timestamp: data.timestamp, usedForDistance,
         });
@@ -205,13 +208,13 @@ async function createTripCore(
         startSource,
     });
 
-    await createAuditLog(req, {
-        action: "create", module: "dailyTripLog", targetId: trip._id,
-        description: `daily trip log created (${trip._id}) · source: ${startSource}`,
-        status: "success",
-    });
+    // await createAuditLog(req, {
+    //     action: "create", module: "dailyTripLog", targetId: trip._id,
+    //     description: `daily trip log created (${trip._id}) · source: ${startSource}`,
+    //     status: "success",
+    // });
 
-    return { conflict: false as const, trip };
+    return { conflict: false as const, trip, startSource };
 }
 
 // ---------- shared core: trip close ----------
@@ -219,7 +222,7 @@ export async function closeTripCore(tripId: Types.ObjectId | string, req: RoleBa
     const { openingOdometer,
         closingOdometer } = req.body
 
-        
+
 
     const trip = await DailyTripLogModel.findOneAndUpdate(
         { _id: tripId, tripStatus: "ongoing" },
@@ -234,13 +237,8 @@ export async function closeTripCore(tripId: Types.ObjectId | string, req: RoleBa
     await runTripAnomalyAnalysisClassfication(trip._id);
     await runGeofenceCandidateDetection(tripId); // add this line in both places
 
-    await createAuditLog(req, {
-        action: "update", module: "dailyTripLog", targetId: trip._id,
-        description: `daily trip log ended (${trip._id}) · source: ${endSource}`,
-        status: "success",
-    });
 
-    return trip;
+    return { trip, endSource };
 }
 
 // ---------- dedupe guard ----------
@@ -257,6 +255,15 @@ export async function startTrip(req: RoleBasedRequest, res: Response) {
     try {
         const { schoolId, busId, enteredBy, academicYear } = req.body;
         const result = await createTripCore(req, { schoolId, busId, enteredBy, academicYear, startSource: "manual" });
+
+        if (result?.trip) {
+            await createAuditLog(req, {
+                action: "create", module: "dailyTripLog", targetId: result?.trip._id,
+                description: `daily trip log started (${result?.trip._id}) · source: "manual"`,
+                status: "success",
+            });
+        }
+
         if (result.conflict) return res.status(409).json({ message: "This bus already has an ongoing trip", tripId: result.tripId });
         return res.status(201).json({ ok: true, tripId: result.trip._id, message: "daily trip log created successfully, and tripid is returned" });
     } catch (error: any) {
@@ -267,6 +274,15 @@ export async function startTrip(req: RoleBasedRequest, res: Response) {
 export async function endTrip(req: RoleBasedRequest, res: Response) {
     try {
         const trip = await closeTripCore(req.params.tripId, req, "manual");
+
+        if (trip?.trip) {
+            await createAuditLog(req, {
+                action: "update", module: "dailyTripLog", targetId: trip?.trip._id,
+                description: `daily trip log ended (${trip.trip._id}) · source: ${trip.endSource}`,
+                status: "success",
+            });
+        }
+
         if (!trip) return res.status(404).json({ ok: false, message: "Trip not found" });
         return res.status(200).json({ ok: true, trip });
     } catch (error: any) {
@@ -293,6 +309,105 @@ export async function autoStartTrip(req: RoleBasedRequest, res: Response) {
     }
 }
 
+
+// returns distance in meters between two lat/lng points
+export function haversine(lat1: number, lng1: number, lat2: number, lng2: number): number {
+    const R = 6371000; // Earth radius in meters
+    const toRad = (deg: number) => (deg * Math.PI) / 180;
+
+    const dLat = toRad(lat2 - lat1);
+    const dLng = toRad(lng2 - lng1);
+
+    const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+
+    return R * c; // meters
+}
+
+const MIN_VEHICLE_SPEED_KMH = 15; // tune later; single-ping speed is noisy, can require 2 consecutive pings above this later
+const REASON_MESSAGES: Record<string, string> = {
+    no_bus_assigned: "Driver has no bus assigned today.",
+    trip_already_open: "A trip is already running for this driver.",
+    no_geofences_configured: "No school/depot/workshop locations are set up yet.",
+    inside_known_place: "Driver is still inside a known location.",
+    no_prior_place_state: "First reading for this driver — waiting to confirm location.",
+    below_vehicle_speed: "Movement looks like walking, not driving.",
+    trip_started: "Trip started automatically.",
+
+    //  for auto stop reasons
+    no_open_trip: "No trip is currently open for this driver.",
+    still_outside: "Driver has not reached a known location yet.",
+    trip_too_recent: "Trip started too recently to end automatically.",
+    trip_ended: "Trip ended automatically.",
+};
+
+export async function autoStartTripV1(req: RoleBasedRequest, res: Response) {
+    try {
+        const userId = req.user?._id!;
+        const { lat, lng, speed } = req.body;
+
+        const user = await UserModel.findById(userId).select("busId schoolId lastGeoPlaceId");
+        if (!user?.busId)
+            return res.status(400).json({ ok: false, reason: "no_bus_assigned", message: REASON_MESSAGES.no_bus_assigned });
+
+        const openTrip = await DailyTripLogModel.findOne({ driverId: userId, tripStatus: "ongoing" });
+        if (openTrip)
+            return res.status(200).json({ ok: false, reason: "trip_already_open", message: REASON_MESSAGES.trip_already_open });
+
+        const places = await GeoFenceModel.find({ schoolId: user.schoolId, type: { $in: ["School", "Depot", "Workshop"] } });
+        if (!places.length)
+            return res.status(200).json({ ok: false, reason: "no_geofences_configured", message: REASON_MESSAGES.no_geofences_configured });
+
+        // const insideNow = places.find(p => haversine(lat, lng, p.lat, p.lng) <= p.radiusM);
+        const insideNow = places.find(p => {
+            if (p.kind !== 'point' || !p.location?.coordinates || p.radiusM == null) return false;
+            const [placeLng, placeLat] = p.location?.coordinates;
+            return haversine(lat, lng, placeLat, placeLng) <= p.radiusM;
+        });
+
+        if (insideNow) {
+            if (String(user.lastGeoPlaceId) !== String(insideNow._id)) {
+                await UserModel.findByIdAndUpdate(userId, { lastGeoPlaceId: insideNow._id });
+            }
+            return res.status(200).json({ ok: false, reason: "inside_known_place", message: REASON_MESSAGES.inside_known_place });
+        }
+
+        if (!user.lastGeoPlaceId)
+            return res.status(200).json({ ok: false, reason: "no_prior_place_state", message: REASON_MESSAGES.no_prior_place_state });
+
+        const config = await TransportDetectionConfigModel.findOne({ schoolId: user.schoolId });
+        const minSpeed = config?.thresholds?.minVehicleSpeedKmh ?? MIN_VEHICLE_SPEED_KMH;
+
+        const speedKmh = speed != null ? speed * 3.6 : null;
+
+        // if (speed == null || speed < minSpeed) 
+        if (speedKmh == null || speedKmh < minSpeed) {
+            return res.status(200).json({ ok: false, reason: "below_vehicle_speed", message: REASON_MESSAGES.below_vehicle_speed });
+        }
+
+        const school = await SchoolModel.findById(user.schoolId).select("currentAcademicYear");
+
+        const result = await createTripCore(req, {
+            schoolId: String(user.schoolId!),
+            busId: String(user.busId!),
+            enteredBy: String(userId),
+            academicYear: school?.currentAcademicYear!,
+            startSource: "auto_geofence",
+        });
+        if (result.conflict)
+            return res.status(200).json({ ok: false, reason: "trip_already_open", message: REASON_MESSAGES.trip_already_open });
+
+        await UserModel.findByIdAndUpdate(userId, { lastGeoPlaceId: null });
+        return res.status(201).json({ ok: true, reason: "trip_started", message: REASON_MESSAGES.trip_started, tripId: result.trip._id });
+    } catch (error: any) {
+        return res.status(500).json({ ok: false, message: error?.message || "autoStartTripV1 failed" });
+    }
+}
+
+
 export async function autoEndTrip(req: RoleBasedRequest, res: Response) {
     try {
         const userId = req.user?._id!;
@@ -308,6 +423,53 @@ export async function autoEndTrip(req: RoleBasedRequest, res: Response) {
     }
 }
 
+const MIN_TRIP_DURATION_MIN = 3; // tune later
+
+export async function autoEndTripV1(req: RoleBasedRequest, res: Response) {
+    try {
+        const userId = req.user?._id!;
+        const { lat, lng } = req.body;
+
+        const user = await UserModel.findById(userId).select("busId schoolId");
+        if (!user?.busId)
+            return res.status(400).json({ ok: false, reason: "no_bus_assigned", message: REASON_MESSAGES.no_bus_assigned });
+
+        const openTrip = await DailyTripLogModel.findOne({ driverId: userId, tripStatus: "ongoing" });
+        if (!openTrip)
+            return res.status(200).json({ ok: false, reason: "no_open_trip", message: REASON_MESSAGES.no_open_trip });
+
+        const config = await TransportDetectionConfigModel.findOne({ schoolId: user.schoolId });
+        const minDurationMin = config?.thresholds?.minTripDurationMin ?? MIN_TRIP_DURATION_MIN;
+
+        const tripAgeMin = (Date.now() - new Date(openTrip.tripStartedAt).getTime()) / 60000;
+        if (tripAgeMin < minDurationMin)
+            return res.status(200).json({ ok: false, reason: "trip_too_recent", message: REASON_MESSAGES.trip_too_recent });
+
+        const places = await GeoFenceModel.find({
+            schoolId: user.schoolId,
+            type: { $in: ["School", "Depot", "Workshop"] },
+            kind: "point",
+        });
+        if (!places.length)
+            return res.status(200).json({ ok: false, reason: "no_geofences_configured", message: REASON_MESSAGES.no_geofences_configured });
+
+        const insideNow = places.find(p => {
+            if (!p.location?.coordinates || p.radiusM == null) return false;
+            const [placeLng, placeLat] = p.location.coordinates;
+            return haversine(lat, lng, placeLat, placeLng) <= p.radiusM;
+        });
+
+        if (!insideNow)
+            return res.status(200).json({ ok: false, reason: "still_outside", message: REASON_MESSAGES.still_outside });
+
+        await UserModel.findByIdAndUpdate(userId, { lastGeoPlaceId: insideNow._id });
+
+        const trip = await closeTripCore(openTrip._id, req, "auto_geofence");
+        return res.status(200).json({ ok: true, reason: "trip_ended", message: REASON_MESSAGES.trip_ended, trip });
+    } catch (error: any) {
+        return res.status(500).json({ ok: false, message: error?.message || "autoEndTripV1 failed" });
+    }
+}
 
 export async function updateOdometer(req: RoleBasedRequest, res: Response) {
     try {
