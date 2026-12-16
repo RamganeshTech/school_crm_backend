@@ -12,7 +12,7 @@ export const downloadProof = async (req:RoleBasedRequest, res:Response) => {
         }
 
         // Generate a secure, temporary link
-        const downloadUrl = getSignedUrlForKey(key);
+        const downloadUrl = getSignedUrlForKey(key , req?.user?.schoolId!);
 
        return res.status(200).json({
             url: downloadUrl,

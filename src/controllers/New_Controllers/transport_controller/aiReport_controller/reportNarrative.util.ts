@@ -2,6 +2,7 @@
 
 import genAI from "../../../../config/geminiConfig.js";
 import type { IFleetReportSections } from "../../../../models/New_Model/transport_model/aiReport_model/aiFleetReport.model.js";
+import { callGeminiTracked } from "../../monthlyUsage_controller/monthlyUsage.controller.js";
 import type { IReportDataBundle } from "./reportData.util.js";
 
 const GEMINI_MODEL = 'gemini-3.1-flash-lite';
@@ -12,7 +13,9 @@ const GEMINI_MODEL = 'gemini-3.1-flash-lite';
  * the same split used in runTripAnomalyAnalysis for classification questions.
  */
 export async function draftReportNarrative(
-    data: IReportDataBundle
+    data: IReportDataBundle,
+    schoolId:string
+
 ): Promise<{ sections: IFleetReportSections; aiGenerated: boolean }> {
     const prompt = `
 You are writing a school transport fleet report for non-technical staff.
@@ -49,7 +52,8 @@ Reply with ONLY valid JSON (no markdown fences), in this exact shape:
 }`.trim();
 
     try {
-        const response = await genAI.models.generateContent({ model: GEMINI_MODEL, contents: prompt });
+        // const response = await genAI.models.generateContent({ model: GEMINI_MODEL, contents: prompt });
+        const response = await callGeminiTracked(schoolId!, { model: GEMINI_MODEL, contents: prompt });
         const raw = (response.text ?? '').trim().replace(/^```json|```$/g, '').trim();
         const parsed = JSON.parse(raw);
 
@@ -75,9 +79,8 @@ function templatedFallback(data: IReportDataBundle): IFleetReportSections {
     const topFuel = data.fuelTable[0];
 
     return {
-        headline: `${h.totalGpsKm} GPS km across ${h.totalTrips} trips.${
-            h.discrepancyPct != null ? ` Driver-entered km was ${h.discrepancyPct}% different from GPS.` : ''
-        }`,
+        headline: `${h.totalGpsKm} GPS km across ${h.totalTrips} trips.${h.discrepancyPct != null ? ` Driver-entered km was ${h.discrepancyPct}% different from GPS.` : ''
+            }`,
         attention: topWatchlist
             ? `${topWatchlist.registrationNo ?? topWatchlist.busId} has the highest risk score (${topWatchlist.risk}).`
             : 'Nothing needs attention this period.',

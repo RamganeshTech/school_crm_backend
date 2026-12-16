@@ -26,7 +26,7 @@ export const generateFleetReport = async (req: RoleBasedRequest, res: Response) 
         }
 
         const data = await buildReportData(schoolId, startDate, endDate);
-        const { sections, aiGenerated } = await draftReportNarrative(data);
+        const { sections, aiGenerated } = await draftReportNarrative(data, schoolId);
 
         const report = await FleetReportModel.create({
             schoolId: new Types.ObjectId(schoolId),

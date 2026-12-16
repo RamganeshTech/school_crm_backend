@@ -118,7 +118,7 @@ const ThresholdsSchema = new Schema<IThresholds>(
         minVehicleSpeedKmh: { type: Number, default: DEFAULT_THRESHOLDS.minVehicleSpeedKmh, min: 1 },
         minTripDurationMin : { type: Number, default: DEFAULT_THRESHOLDS.minTripDurationMin , min: 1 },
         minRecurrenceForRouteSuggestion: { type: Number, default: DEFAULT_THRESHOLDS.minRecurrenceForRouteSuggestion, min: 1 },
-        minUnmatchedCorridorKm: { type: Number, default: DEFAULT_THRESHOLDS.minUnmatchedCorridorKm, min: 1 },
+        minUnmatchedCorridorKm: { type: Number, default: DEFAULT_THRESHOLDS.minUnmatchedCorridorKm, min: 0.1 },
         minUnmatchedPointDwellMin: { type: Number, default: DEFAULT_THRESHOLDS.minUnmatchedPointDwellMin, min: 1 },
         defaultCorridorWidthM: { type: Number, default: DEFAULT_THRESHOLDS.defaultCorridorWidthM, min: 1 },
         defaultPointRadiusM: { type: Number, default: DEFAULT_THRESHOLDS.defaultPointRadiusM, min: 1 },

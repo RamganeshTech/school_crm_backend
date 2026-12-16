@@ -151,7 +151,7 @@ app.use('/api/club', clubRoutes);
 app.use('/api/club/quiz/attempt', clubQuizAttemptRoutes)
 app.use('/api/club/quiz', clubQuizRoutes)
 
-app.use('/api/markreport',markReportRoutes)
+app.use('/api/markreport', markReportRoutes)
 app.use('/api/markreport/v1', markReportRoutesV1)
 app.use('/api/markreport/config', markReportConfigRoutes)
 
@@ -237,5 +237,7 @@ connectDB().then(() => {
 
     // scheduleFeeStatusRecomputeCron(); // 🌟 registers the 2 AM job
     scheduleAssignmentRevertCron();   // 🌟 registers the 00:05 job — reverts expired self-switches/substitutes
+
+    // scheduleMonthlyUsageCron(); // registers the 10 PM job (acts only on last day of month)
 
 }).catch(err => console.log(err.message))

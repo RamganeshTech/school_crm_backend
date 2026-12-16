@@ -3,6 +3,7 @@ import sharp from "sharp";
 import { v4 as uuidv4 } from 'uuid'; // You need to install uuid: npm install uuid
 import path from "path";
 import { s3, S3_BUCKET } from "../config/awssdk.js";
+import { trackStorageRequest } from './../controllers/New_Controllers/monthlyUsage_controller/monthlyUsage.controller.js';
 
 // 1. Multer Configuration (Memory Storage)
 // We allow images, pdfs, and videos
@@ -92,7 +93,7 @@ const generateS3Key = (originalName: string, folder: any, schoolId: string) => {
 };
 
 // 3. The Main Upload Function
-const uploadFileToS3New = async ({file, schoolId} : {file: any, schoolId: string}) => {
+const uploadFileToS3New = async ({ file, schoolId }: { file: any, schoolId: string }) => {
   let fileBuffer = file.buffer;
   let contentType = file.mimetype;
   let folder = "others";
@@ -121,6 +122,11 @@ const uploadFileToS3New = async ({file, schoolId} : {file: any, schoolId: string
 
   const uploadResult = await s3.upload(params).promise();
 
+
+  // trackStorageRequest(schoolId); // <-- add here, no await
+  trackStorageRequest(schoolId, "upload");
+
+
   return {
     url: uploadResult.Location,
     key: uploadResult.Key,
@@ -131,7 +137,7 @@ const uploadFileToS3New = async ({file, schoolId} : {file: any, schoolId: string
 
 // 4. Download Helper (Generate Signed URL)
 // This generates a temporary link valid for 15 minutes
-const getSignedUrlForKey = (key: any) => {
+const getSignedUrlForKey = (key: any, schoolId: string) => {
   const params = {
     Bucket: S3_BUCKET,
     Key: key,
@@ -139,6 +145,10 @@ const getSignedUrlForKey = (key: any) => {
     // This forces the browser to download the file instead of opening it
     ResponseContentDisposition: 'attachment'
   };
+
+    // trackStorageRequest(schoolId); // <-- add here, no await
+    trackStorageRequest(schoolId, "download");
+
   return s3.getSignedUrl("getObject", params);
 };
 

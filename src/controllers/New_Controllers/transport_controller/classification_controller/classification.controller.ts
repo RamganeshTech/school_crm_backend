@@ -12,6 +12,7 @@ import type { Response } from 'express';
 import { createAuditLog } from '../../audit_controllers/audit.controllers.js';
 import { GeofenceCandidateModel } from '../../../../models/New_Model/transport_model/geofenceCandidate.model.js';
 import GeoFenceModel from '../../../../models/New_Model/transport_model/geoFence.model.js';
+import { callGeminiTracked } from '../../monthlyUsage_controller/monthlyUsage.controller.js';
 
 export const GEMINI_MODEL = 'gemini-3.1-flash-lite'
 
@@ -344,7 +345,9 @@ Reply with ONLY valid JSON, no markdown fences:
 }`.trim();
 
     try {
-        const response = await genAI.models.generateContent({
+        // const response = await genAI.models.generateContent({
+        const response = await callGeminiTracked(trip?.schoolId, {
+
             model: GEMINI_MODEL,
             contents: prompt
         });

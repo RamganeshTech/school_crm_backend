@@ -6,7 +6,8 @@ export interface IMonthlyUsage extends Document {
 
   storage: {
     provider: string;
-    requests: number;
+    uploads: number;
+    downloads: number;
     storageBytes: number;
   };
 
@@ -25,6 +26,8 @@ export interface IMonthlyUsage extends Document {
   database: {
     provider: string;
     costShare: number;
+    studentCount: number;
+    studentRecordCount: number;
   };
 }
 
@@ -32,10 +35,10 @@ const monthlyUsageSchema = new Schema<IMonthlyUsage>(
   {
     schoolId: { type: String, required: true },
     month: { type: String, required: true },
-
     storage: {
       provider: { type: String, default: "s3" },
-      requests: { type: Number, default: 0 },
+      uploads: { type: Number, default: 0 },
+      downloads: { type: Number, default: 0 },
       storageBytes: { type: Number, default: 0 },
     },
 
@@ -54,6 +57,8 @@ const monthlyUsageSchema = new Schema<IMonthlyUsage>(
     database: {
       provider: { type: String, default: "mongodb" },
       costShare: { type: Number, default: 0 },
+      studentCount: { type: Number, default: 0 },       // from StudentModel
+      studentRecordCount: { type: Number, default: 0 }, // from StudentRecordModel
     },
   },
   { timestamps: true }

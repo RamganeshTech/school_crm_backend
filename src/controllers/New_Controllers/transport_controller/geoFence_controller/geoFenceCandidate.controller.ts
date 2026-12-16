@@ -10,6 +10,7 @@ import GeoFenceModel from "../../../../models/New_Model/transport_model/geoFence
 import { BusModel } from "../../../../models/New_Model/transport_model/bus.model.js";
 import { DriverModel } from "../../../../models/New_Model/transport_model/driver.model.js";
 import UserModel from "../../../../models/New_Model/UserModel/userModel.model.js";
+import { callGeminiTracked } from "../../monthlyUsage_controller/monthlyUsage.controller.js";
 
 const MERGE_RADIUS_M = 70; // "same place/road" tolerance for matching against existing candidates
 
@@ -466,7 +467,8 @@ Reply with ONLY valid JSON, no markdown fences:
 {"title": "..."}`.trim();
 
     try {
-        const response = await genAI.models.generateContent({ model: GEMINI_MODEL, contents: prompt });
+        // const response = await genAI.models.generateContent({ model: GEMINI_MODEL, contents: prompt });
+        const response = await callGeminiTracked(trip?.schoolId!, { model: GEMINI_MODEL, contents: prompt });
         const raw = (response.text ?? '').trim().replace(/^```json|```$/g, '').trim();
         const parsed = JSON.parse(raw);
         if (parsed?.title) return { title: parsed.title };

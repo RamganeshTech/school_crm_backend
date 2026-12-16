@@ -7,6 +7,7 @@ import type { Response } from "express";
 import genAI from "../../../config/geminiConfig.js";
 import { archiveData } from "../deleteArchieve_controller/deleteArchieve.controller.js";
 import { createAuditLog } from "../audit_controllers/audit.controllers.js";
+import { callGeminiTracked } from "../monthlyUsage_controller/monthlyUsage.controller.js";
 
 export const createClubQuiz = async (req: RoleBasedRequest, res: Response) => {
     try {
@@ -297,7 +298,9 @@ export const createQuizWithAI = async (req: RoleBasedRequest, res: Response) => 
         const base64Pdf = Buffer.from(pdfBuffer).toString("base64");
 
         // 3. New SDK Call Structure using 'ai'
-        const response = await genAI.models.generateContent({
+        // const response = await genAI.models.generateContent({
+        const response = await callGeminiTracked(schoolId, {
+
             model: "gemini-2.5-flash",
             contents: [
                 {

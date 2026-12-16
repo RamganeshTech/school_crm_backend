@@ -32,11 +32,11 @@ locationLogRoutes.post("/trips/auto-end",     // fired by Flutter geofence ENTER
 
 
 locationLogRoutes.post("/v1/trips/auto-start",   // fired by Flutter geofence EXIT callback
-    multiRoleAuth("correspondent", "administrator", "principal", "viceprincipal", "accountant", "driver"),
+    multiRoleAuth("driver"),
     autoStartTripV1);
 
 locationLogRoutes.post("/v1/trips/auto-end",     // fired by Flutter geofence ENTER callback
-    multiRoleAuth("correspondent", "administrator", "principal", "viceprincipal", "accountant", "driver"),
+    multiRoleAuth("driver"),
     autoEndTripV1);
 
 
