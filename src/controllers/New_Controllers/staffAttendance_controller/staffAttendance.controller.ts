@@ -70,7 +70,7 @@ export const getMyMonthlyAttendance = async (req: RoleBasedRequest, res: Respons
 export const markMyAttendance = async (req: RoleBasedRequest, res: Response) => {
     try {
         const { schoolId, date, status, remark, academicYear } = req.body;
-        const userId = req.user?._id;
+        const userId = req.user?._id!;
         const userName = req.user?.userName; // adjust to your user object's field
 
         const targetDate = getMidnightDate(date);
