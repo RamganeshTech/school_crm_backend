@@ -9,7 +9,7 @@ import { createAuditLog } from "../audit_controllers/audit.controllers.js";
 import { createNotification } from "../notification_controller/notfication.controller.js";
 
 
-const getMidnightDate = (dateString: string) => {
+export const getMidnightDate = (dateString: string) => {
     if (!dateString) return new Date();
 
     // Split "2025-12-20" into parts

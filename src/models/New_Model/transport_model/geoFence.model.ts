@@ -15,6 +15,7 @@ export type GeofenceType =
     | 'Workshop'
     | 'Fuel pump'
     | 'Route stop'
+    | 'Home'
     | 'Approved halt (meal)'
     | 'Route corridor';
 
@@ -25,6 +26,7 @@ export type GeofenceTag =
     | 'service'
     | 'fuel'
     | 'route'
+    | 'home'
     | 'break-approved';
 
 // Every type maps to exactly one downstream tag — this is what the
@@ -33,6 +35,7 @@ export const TYPE_TO_TAG: Record<GeofenceType, GeofenceTag> = {
     School: 'dead-run',
     Depot: 'dead-run',
     Workshop: 'service',
+    Home: 'home',
     'Fuel pump': 'fuel',
     'Route stop': 'route',
     'Approved halt (meal)': 'break-approved',
@@ -84,7 +87,7 @@ export interface IGeofence extends Document {
     //     coordinates: [number, number][]; // ordered [lng, lat] along the road
     // };
 
-    routePath?: IRoutePath 
+    routePath?: IRoutePath
     corridorWidthM?: number; // line-equivalent of radiusM
 
     // Point-only — which corridor(s) this point sits on / connects to.
@@ -188,7 +191,7 @@ const GeofenceSchema = new Schema<IGeofence, IGeofenceModel>(
         },
         tag: {
             type: String,
-            enum: ['dead-run', 'service', 'fuel', 'route', 'break-approved', null],
+            enum: ['dead-run', 'service', 'fuel', 'route', 'home', 'break-approved', null],
             default: null
         },
         kind: {

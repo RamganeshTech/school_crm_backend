@@ -241,6 +241,12 @@ export async function closeTripCore(tripId: Types.ObjectId | string, req: RoleBa
     return { trip, endSource };
 }
 
+// trip was only the driver's commute home — never a real transport trip
+export async function discardTripAsHomeRun(tripId: Types.ObjectId | string) {
+    await LocationLogModel.deleteMany({ tripId });
+    await DailyTripLogModel.findByIdAndDelete(tripId);
+}
+
 // ---------- dedupe guard ----------
 async function isDuplicateGeofenceEvent(userId: string) {
     const user = await UserModel.findById(userId).select("lastGeofenceEventAt");
@@ -342,6 +348,9 @@ const REASON_MESSAGES: Record<string, string> = {
     still_outside: "Driver has not reached a known location yet.",
     trip_too_recent: "Trip started too recently to end automatically.",
     trip_ended: "Trip ended automatically.",
+
+    left_home_not_depot: "Trip not started — leaving home, not depot/school.",
+    trip_discarded_home: "Trip discarded — this was the ride home, not a school trip.",
 };
 
 export async function autoStartTripV1(req: RoleBasedRequest, res: Response) {
@@ -349,7 +358,17 @@ export async function autoStartTripV1(req: RoleBasedRequest, res: Response) {
         const userId = req.user?._id!;
         const { lat, lng, speed } = req.body;
 
-        const user = await UserModel.findById(userId).select("busId schoolId lastGeoPlaceId");
+        // const user = await UserModel.findById(userId).select("busId schoolId lastGeoPlaceId");
+        // if (!user?.busId)
+        //     return res.status(400).json({ ok: false, reason: "no_bus_assigned", message: REASON_MESSAGES.no_bus_assigned });
+
+        // const openTrip = await DailyTripLogModel.findOne({ driverId: userId, tripStatus: "ongoing" });
+        // if (openTrip)
+        //     return res.status(200).json({ ok: false, reason: "trip_already_open", message: REASON_MESSAGES.trip_already_open });
+
+        // const places = await GeoFenceModel.find({ schoolId: user.schoolId, type: { $in: ["School", "Depot", "Workshop"] } });
+
+        const user = await UserModel.findById(userId).select("busId schoolId lastGeoPlaceId").populate("lastGeoPlaceId", "type");
         if (!user?.busId)
             return res.status(400).json({ ok: false, reason: "no_bus_assigned", message: REASON_MESSAGES.no_bus_assigned });
 
@@ -357,7 +376,8 @@ export async function autoStartTripV1(req: RoleBasedRequest, res: Response) {
         if (openTrip)
             return res.status(200).json({ ok: false, reason: "trip_already_open", message: REASON_MESSAGES.trip_already_open });
 
-        const places = await GeoFenceModel.find({ schoolId: user.schoolId, type: { $in: ["School", "Depot", "Workshop"] } });
+        const places = await GeoFenceModel.find({ schoolId: user.schoolId, type: { $in: ["School", "Depot", "Workshop", "Home"] } });
+
         if (!places.length)
             return res.status(200).json({ ok: false, reason: "no_geofences_configured", message: REASON_MESSAGES.no_geofences_configured });
 
@@ -375,8 +395,16 @@ export async function autoStartTripV1(req: RoleBasedRequest, res: Response) {
             return res.status(200).json({ ok: false, reason: "inside_known_place", message: REASON_MESSAGES.inside_known_place });
         }
 
+        // if (!user.lastGeoPlaceId)
+        //     return res.status(200).json({ ok: false, reason: "no_prior_place_state", message: REASON_MESSAGES.no_prior_place_state });
+
+        // const config = await TransportDetectionConfigModel.findOne({ schoolId: user.schoolId });
+
         if (!user.lastGeoPlaceId)
             return res.status(200).json({ ok: false, reason: "no_prior_place_state", message: REASON_MESSAGES.no_prior_place_state });
+
+        if ((user.lastGeoPlaceId as any)?.type === "Home")
+            return res.status(200).json({ ok: false, reason: "left_home_not_depot", message: REASON_MESSAGES.left_home_not_depot });
 
         const config = await TransportDetectionConfigModel.findOne({ schoolId: user.schoolId });
         const minSpeed = config?.thresholds?.minVehicleSpeedKmh ?? MIN_VEHICLE_SPEED_KMH;
@@ -447,7 +475,9 @@ export async function autoEndTripV1(req: RoleBasedRequest, res: Response) {
 
         const places = await GeoFenceModel.find({
             schoolId: user.schoolId,
-            type: { $in: ["School", "Depot", "Workshop"] },
+            // type: { $in: ["School", "Depot", "Workshop"] },
+            type: { $in: ["School", "Depot", "Workshop", "Home"] },
+
             kind: "point",
         });
         if (!places.length)
@@ -464,8 +494,15 @@ export async function autoEndTripV1(req: RoleBasedRequest, res: Response) {
 
         await UserModel.findByIdAndUpdate(userId, { lastGeoPlaceId: insideNow._id });
 
+         if (insideNow.type === "Home") {
+            await discardTripAsHomeRun(openTrip._id);
+            return res.status(200).json({ ok: true, reason: "trip_discarded_home", message: REASON_MESSAGES.trip_discarded_home });
+        }
+
+
         const trip = await closeTripCore(openTrip._id, req, "auto_geofence");
         return res.status(200).json({ ok: true, reason: "trip_ended", message: REASON_MESSAGES.trip_ended, trip });
+        
     } catch (error: any) {
         return res.status(500).json({ ok: false, message: error?.message || "autoEndTripV1 failed" });
     }

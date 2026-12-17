@@ -85,6 +85,7 @@ import transportDetectionRuleRoutes from './routes/New_Routes/transport_routes/t
 import aiFleetReportRoutes from './routes/New_Routes/transport_routes/aiFleetreport.routes.js';
 import monthlyUsageRoutes from './routes/New_Routes/monthlyUsage_routes/monthlyUsage.routes.js';
 import { scheduleMonthlyUsageCron } from './services/cron_services/monthlyUsageCron.js';
+import staffAttendanceRoutes from './routes/New_Routes/staffAttendance_routes/staffAttendance.routes.js';
 
 
 
@@ -155,6 +156,8 @@ app.use('/api/club/quiz', clubQuizRoutes)
 app.use('/api/markreport', markReportRoutes)
 app.use('/api/markreport/v1', markReportRoutesV1)
 app.use('/api/markreport/config', markReportConfigRoutes)
+
+app.use('/api/staff-attendance', staffAttendanceRoutes)
 
 // not mentioned in the docuemntation
 app.use('/api/financeledger', financeRoutes)
