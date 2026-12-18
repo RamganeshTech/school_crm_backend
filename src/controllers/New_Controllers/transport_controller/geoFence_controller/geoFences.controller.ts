@@ -11,6 +11,8 @@ const DEFAULT_RADIUS_BY_TYPE: Record<string, number> = {
     Workshop: 200,
     "Fuel pump": 150,
     "Approved halt (meal)": 50,
+     Home: 200,
+
 };
 
 
