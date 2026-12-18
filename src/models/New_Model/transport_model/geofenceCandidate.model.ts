@@ -4,6 +4,7 @@ import { PointSchema, RoutePathSchema, type IPoint, type IRoutePath } from './ge
 export interface IGeofenceCandidate extends Document {
     schoolId: Types.ObjectId;
     kind: 'point' | 'corridor';
+    suggestedName: string,
     location?: IPoint;
     radiusM?: number;
     routePath?: IRoutePath;
@@ -26,6 +27,7 @@ const GeofenceCandidateSchema = new Schema<IGeofenceCandidate, IGeofenceCandidat
     {
         schoolId: { type: Schema.Types.ObjectId, ref: 'SchoolModel', required: true, index: true },
         kind: { type: String, enum: ['point', 'corridor'], required: true },
+        suggestedName: { type: String , default: null},
         location: {
             type: PointSchema,
             required: function (this: IGeofenceCandidate) { return this.kind === 'point'; },

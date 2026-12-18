@@ -69,7 +69,7 @@ export async function runTripAnomalyAnalysisClassfication(tripId: Types.ObjectId
 
         // This adds the scores of every detected signal.
         const totalScore = signals.reduce((s, sig) => s + sig.score, 0);
-        
+
 
         if (totalScore < NO_QUESTION_BELOW) return; // nothing worth a human's time
 
@@ -415,7 +415,7 @@ export const answerClassification = async (req: RoleBasedRequest, res: Response)
         }
 
         const { classificationId } = req.params;
-        const { selectedOptionId, note, rememberAsRule, perTrip } = req.body;
+        const { selectedOptionId, selectedTypeId, note, rememberAsRule, perTrip } = req.body;
 
         if (!selectedOptionId) {
             return res.status(400).json({ ok: false, message: "selectedOptionId is required" });
@@ -461,12 +461,26 @@ export const answerClassification = async (req: RoleBasedRequest, res: Response)
             return res.status(400).json({ ok: false, message: "selectedOptionId does not match any option on this question" });
         }
 
+        let chosenType: { _id: Types.ObjectId; text: string } | undefined;
+        if ((question.type?.length ?? 0) > 0 && chosenOption.text.startsWith('Yes')) {
+            if (!selectedTypeId) {
+                return res.status(400).json({ ok: false, message: "selectedTypeId is required for this option" });
+            }
+            chosenType = question.type?.find((t: any) => t._id.toString() === selectedTypeId) as { _id: Types.ObjectId; text: string } | undefined;
+
+            if (!chosenType) {
+                return res.status(400).json({ ok: false, message: "selectedTypeId does not match any type on this question" });
+            }
+        }
+
+
         if (question.perTripBreakdown && (!Array.isArray(perTrip) || perTrip.length === 0)) {
             return res.status(400).json({ ok: false, message: "This question requires a perTrip breakdown" });
         }
 
         question.answer = {
             selectedOption: { _id: chosenOption._id, text: chosenOption.text },
+            ...(chosenType ? { selectedType: { _id: chosenType._id, text: chosenType.text } } : {}),
             note: note || undefined,
             answeredBy: new Types.ObjectId(req.user._id),
             answeredByRole: userRole,
@@ -486,10 +500,16 @@ export const answerClassification = async (req: RoleBasedRequest, res: Response)
             if (candidate) {
                 const choice = chosenOption.text;
                 if (choice.startsWith('Yes')) {
+
+                    if (!chosenType) {
+                        return res.status(400).json({ ok: false, message: "selectedTypeId is required to add this as a geofence" });
+                    }
+
                     const geofence = await GeoFenceModel.create({
                         schoolId: candidate.schoolId,
                         name: note || `Auto-suggested ${candidate.kind}`,
-                        type: candidate.kind === 'point' ? 'Route stop' : 'Route corridor',
+                        // type: candidate.kind === 'point' ? 'Route stop' : 'Route corridor',
+                        type: chosenType?.text || "Depot",
                         kind: candidate.kind,
                         location: candidate.location,
                         radiusM: candidate.radiusM,

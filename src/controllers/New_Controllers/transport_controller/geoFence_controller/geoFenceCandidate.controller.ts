@@ -6,7 +6,7 @@ import { GeofenceCandidateModel } from "../../../../models/New_Model/transport_m
 import { GEMINI_MODEL } from "../classification_controller/classification.controller.js";
 import { DEFAULT_THRESHOLDS, TransportDetectionConfigModel } from "../../../../models/New_Model/transport_model/transportDetectionThreshold.model.js";
 import { LocationLogModel } from "../../../../models/New_Model/transport_model/locationLog.model.js";
-import GeoFenceModel from "../../../../models/New_Model/transport_model/geoFence.model.js";
+import GeoFenceModel, { TYPE_TO_TAG, type GeofenceType } from "../../../../models/New_Model/transport_model/geoFence.model.js";
 import { BusModel } from "../../../../models/New_Model/transport_model/bus.model.js";
 import { DriverModel } from "../../../../models/New_Model/transport_model/driver.model.js";
 import UserModel from "../../../../models/New_Model/UserModel/userModel.model.js";
@@ -41,11 +41,6 @@ function distToSegmentM(p: [number, number], a: [number, number], b: [number, nu
     return haversineM(py, px, projLat, projLng);
 }
 
-
-// function isSamePoint(existing: any, lng: number, lat: number): boolean {
-//     const [elng, elat] = existing.location.coordinates;
-//     return haversineM(lat, lng, elat, elng) <= MERGE_RADIUS_M;
-// }
 
 // This checks whether a newly discovered stopping location is close to an existing candidate.
 function isSamePoint(existing: any, lng: number, lat: number): boolean {
@@ -394,6 +389,26 @@ async function upsertCandidate(
                 { text: 'No, ignore' },
                 { text: 'Wait for more trips' },
             ],
+
+            // type: kind === 'point'
+            //     ? [
+            //         { text: 'School' },
+            //         { text: 'Depot' },
+            //         { text: 'Workshop' },
+            //         { text: 'Fuel pump' },
+            //         { text: 'Route stop' },
+            //         { text: 'Home' },
+            //         { text: 'Approved halt (meal)' },
+            //     ]
+            //     : [
+            //         { text: 'Route corridor' },
+            //     ],
+
+            //  instead of hardcoding in the above method i have made like this below 
+            type: (Object.keys(TYPE_TO_TAG) as GeofenceType[])
+                .filter(t => kind === 'point' ? t !== 'Route corridor' : t === 'Route corridor')
+                .map(text => ({ text })),
+
             misuseScore: 0,
             status: 'open',
             generatedBy: 'ai',

@@ -12,7 +12,7 @@ import type { IUserRole } from '../../UserModel/userModel.model.js';
 
 export type ClassificationSeverity = 'low' | 'medium' | 'high';
 export type ClassificationStatus = 'open' | 'resolved' | 'escalated' | 'voided';
-export type ClassificationRole = Extract<IUserRole , "correspondent" | "principal" | "viceprincipal" | "administrator" | null>
+export type ClassificationRole = Extract<IUserRole, "correspondent" | "principal" | "viceprincipal" | "administrator" | null>
 export type ClassificationRefModel =
     | 'DailyTripLogModel'
     | 'FuelLogModel'
@@ -51,6 +51,7 @@ export interface ISelectedOption {
 
 export interface IClassificationAnswer {
     selectedOption?: ISelectedOption;
+    selectedType?: ISelectedOption | undefined;
     note?: string;
     answeredBy?: Types.ObjectId; // UserModel
     answeredByRole?: ClassificationRole;
@@ -71,6 +72,7 @@ export interface IClassificationQuestion {
     title: string; // the question text shown to the user (AI-drafted, admin-editable)
     evidence?: IEvidenceSignal[];
     options?: IQuestionOption[];
+    type?: { text: string }[];
     perTripBreakdown?: boolean;
     misuseScore?: number;
     status?: ClassificationStatus;
@@ -112,12 +114,13 @@ const SelectedOptionSchema = new Schema<ISelectedOption>(
         _id: { type: Schema.Types.ObjectId },
         text: { type: String },
     },
-    { _id: false }
+    { _id: true }
 );
 
 const ClassificationAnswerSchema = new Schema<IClassificationAnswer>(
     {
         selectedOption: { type: SelectedOptionSchema },
+        selectedType: { type: SelectedOptionSchema },
         note: { type: String },
         answeredBy: { type: Schema.Types.ObjectId, ref: 'UserModel' },
         answeredByRole: { type: String, enum: ['admin', 'principal', 'correspondent'] },
@@ -133,6 +136,16 @@ const ClassificationAnswerSchema = new Schema<IClassificationAnswer>(
     { _id: false }
 );
 
+interface ITypeClassfications {
+    _id: Types.ObjectId
+    text: string
+}
+
+const typeSchema = new Schema<ITypeClassfications>({
+    _id: { type: Schema.Types.ObjectId, auto: true },
+    text: { type: String }
+}, { _id: true })
+
 const ClassificationQuestionSchema = new Schema<IClassificationQuestion, IClassificationQuestionModel>(
     {
         schoolId: { type: Schema.Types.ObjectId, ref: 'SchoolModel', required: true, index: true },
@@ -143,11 +156,13 @@ const ClassificationQuestionSchema = new Schema<IClassificationQuestion, IClassi
             type: String,
             enum: ['DailyTripLogModel', 'FuelLogModel', 'AssignmentModel', 'GateCheckModel', 'GeofenceCandidateModel'],
         },
+
         refId: { type: Schema.Types.ObjectId, refPath: 'refModel', index: true },
         secondaryRefIds: [{ type: Schema.Types.ObjectId }],
         title: { type: String, required: true },
         evidence: [EvidenceSignalSchema],
         options: [QuestionOptionSchema],
+        type: [typeSchema],
         perTripBreakdown: { type: Boolean, default: false },
         misuseScore: { type: Number, default: 0 },
         status: { type: String, enum: ['open', 'resolved', 'escalated', 'voided'], default: 'open', index: true },
