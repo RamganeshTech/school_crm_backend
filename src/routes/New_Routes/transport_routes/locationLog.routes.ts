@@ -17,7 +17,7 @@ locationLogRoutes.post("/trips/start",  // "start trip" button is clicked , this
 
 
 
-locationLogRoutes.post("/v1/location-ping",  // "start trip" button is clicked , this api is called 
+locationLogRoutes.post("/v1/trips/location-ping",  // "start trip" button is clicked , this api is called 
     multiRoleAuth("driver"),
     // multiRoleAuth("driver"),
     handleLocationPingV1);
