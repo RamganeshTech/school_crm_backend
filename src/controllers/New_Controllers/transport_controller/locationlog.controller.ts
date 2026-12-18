@@ -107,10 +107,20 @@ export async function handleLocationPing(data: {
 
 export async function handleLocationPingV1(req: RoleBasedRequest, res: Response) {
     try {
-        const schoolId = req.user?.schoolId;
+        const schoolId  = req.user?.schoolId;
         const { tripId, busId, lat, lng, speed, accuracy, timestamp } = req.body;
 
         const trip = await DailyTripLogModel.findById(tripId);
+
+        if (trip?.schoolId?.toString() !== schoolId) {
+
+            console.warn(`Location ping rejected: school mismatch for trip ${tripId}`);
+            console.warn(`school id from the trip ${trip?.schoolId}`);
+            console.warn(`school id from the payload  ${schoolId}`);
+            return;
+        }
+
+
         if (!trip || trip.tripStatus !== "ongoing")
             return res.status(404).json({ ok: false, reason: "trip_not_ongoing" });
 
@@ -144,11 +154,20 @@ export async function handleLocationPingV1(req: RoleBasedRequest, res: Response)
         trip.lastLocation = { ...point, speed, timestamp: pingTime };
         await trip.save();
 
-        await LocationLogModel.create({
+         const locationLog = await LocationLogModel.create({
             schoolId: trip.schoolId,
             tripId: trip._id, busId, ...point,
             speed, accuracy, timestamp, usedForDistance,
         });
+
+        console.log("===============START =========================")
+                console.log(`📍 [LOCATION LOG CREATED] id=${locationLog._id} tripId=${trip._id} busId=${busId} lat=${point.lat} lng=${point.lng} speed=${speed} accuracy=${accuracy} usedForDistance=${usedForDistance} timestamp=${timestamp}`);
+                console.log(`✅ [LOCATION LOG FULL INFO] LOCAITON DATA ,,, 
+                    ${locationLog}
+                    ,,,,,,,,,,,,
+                    `);
+
+        console.log("===============END =========================")
 
         try {
             const io = getIO();
@@ -164,7 +183,7 @@ export async function handleLocationPingV1(req: RoleBasedRequest, res: Response)
             console.error("Socket emission failed, but ping was saved:", socketError);
         }
 
-        return res.status(200).json({ ok: true });
+        return res.status(200).json({ ok: true, message: "location pinged successfully" });
     } catch (error: any) {
         console.error("handleLocationPingV1 failed:", error?.message || error);
         return res.status(500).json({ ok: false, message: error?.message || "handleLocationPingV1 failed" });
