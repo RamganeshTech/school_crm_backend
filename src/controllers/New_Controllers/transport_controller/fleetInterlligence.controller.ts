@@ -7,6 +7,7 @@ import { TransportDetectionConfigModel } from "../../../models/New_Model/transpo
 import { FuelLogModel } from "../../../models/New_Model/transport_model/fuelLog.model.js";
 import GeoFenceModel from "../../../models/New_Model/transport_model/geoFence.model.js";
 import { LocationLogModel } from "../../../models/New_Model/transport_model/locationLog.model.js";
+import { BusModel } from "../../../models/New_Model/transport_model/bus.model.js";
 
 /**
  * KPI 1 of Fleet Intelligence: GPS distance travelled, trips logged, and
@@ -849,5 +850,103 @@ export async function getFuelEfficiency(req: RoleBasedRequest, res: Response) {
         return res.status(200).json({ ok: true, rangeType, startDate, endDate, deviationThresholdPct: deviationPct, data });
     } catch (error: any) {
         return res.status(500).json({ ok: false, message: error?.message || "Failed to compute fuel efficiency" });
+    }
+}
+
+
+/**
+ * Fleet Intelligence: Bus-wise travel ranking.
+ * For EVERY bus in the school (not just the ones with trips in range),
+ * returns GPS trackedKm and manually-entered odometer km (kmRun) for the
+ * selected range, so the frontend can draw one horizontal bar chart with
+ * two bars per bus — buses with zero trips in range still appear with 0s,
+ * sorted so the most-travelled bus (by GPS km) is first.
+ */
+export async function getBusTravelRanking(req: RoleBasedRequest, res: Response) {
+    try {
+        const schoolId = req.query.schoolId as string;
+        if (!schoolId || !Types.ObjectId.isValid(schoolId)) {
+            return res.status(400).json({ ok: false, message: "Valid schoolId is required." });
+        }
+
+        const rangeType = (req.query.rangeType as DateRangeType) || "month";
+        const customStart = req.query.startDate as string | undefined;
+        const customEnd = req.query.endDate as string | undefined;
+
+        let startDate: Date, endDate: Date;
+        try {
+            ({ startDate, endDate } = resolveDateRange(rangeType, customStart, customEnd));
+        } catch (err: any) {
+            return res.status(400).json({ ok: false, message: err.message });
+        }
+
+        // ---- 1. Every bus in the school (so a bus with zero trips still shows up) ----
+        const allBuses = await BusModel.find({ schoolId: new Types.ObjectId(schoolId) })
+            .select("busNumber registrationNo")
+            .lean();
+
+        if (allBuses.length === 0) {
+            return res.status(200).json({ ok: true, rangeType, startDate, endDate, data: [] });
+        }
+
+        // ---- 2. Aggregate trip data for the range, grouped by bus ----
+        const agg = await DailyTripLogModel.aggregate([
+            {
+                $match: {
+                    schoolId: new Types.ObjectId(schoolId),
+                    date: { $gte: startDate, $lte: endDate },
+                },
+            },
+            {
+                $group: {
+                    _id: "$busId",
+                    totalTrackedKm: { $sum: { $ifNull: ["$trackedKm", 0] } },
+                    totalOdometerKm: {
+                        $sum: {
+                            $cond: [{ $ne: ["$kmRun", null] }, "$kmRun", 0],
+                        },
+                    },
+                    tripsLogged: { $sum: 1 },
+                    tripsWithOdometer: {
+                        $sum: { $cond: [{ $ne: ["$kmRun", null] }, 1, 0] },
+                    },
+                },
+            },
+        ]);
+
+        const aggByBus = new Map(agg.map((a) => [a._id.toString(), a]));
+
+        // ---- 3. Merge: every bus appears, missing ones default to 0 ----
+        const data = allBuses.map((bus) => {
+            const busIdStr = (bus._id as Types.ObjectId).toString();
+            const a = aggByBus.get(busIdStr);
+
+            return {
+                busId: busIdStr,
+                busNumber: bus.busNumber ?? null,
+                registrationNo: bus.registrationNo ?? null,
+                totalTrackedKm: Number((a?.totalTrackedKm ?? 0).toFixed(1)),
+                totalOdometerKm: Number((a?.totalOdometerKm ?? 0).toFixed(1)),
+                tripsLogged: a?.tripsLogged ?? 0,
+                tripsWithOdometer: a?.tripsWithOdometer ?? 0,
+            };
+        });
+
+        // Most-travelled (by GPS km) first, so the chart reads top-to-bottom
+        data.sort((x, y) => y.totalTrackedKm - x.totalTrackedKm);
+
+        return res.status(200).json({
+            ok: true,
+            rangeType,
+            startDate,
+            endDate,
+            totalBuses: data.length,
+            data,
+        });
+    } catch (error: any) {
+        return res.status(500).json({
+            ok: false,
+            message: error?.message || "Failed to compute bus travel ranking",
+        });
     }
 }
