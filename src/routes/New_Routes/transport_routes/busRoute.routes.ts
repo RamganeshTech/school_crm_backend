@@ -32,9 +32,8 @@ busStoprouter.get("/",
 busStoprouter.get("/drop-down/:schoolId",
     // multiRoleAuth("correspondent", "administrator", "principal"),
     multiRoleAuth("correspondent", "administrator", "principal", "viceprincipal", "accountant"),
-
-    
     getAllBusRoutesDropDown);
+    
 busStoprouter.get("/assigned-routes/:driverId",
     // multiRoleAuth("correspondent", "administrator", "principal"),
     multiRoleAuth("correspondent", "administrator", "principal", "viceprincipal", "accountant"),

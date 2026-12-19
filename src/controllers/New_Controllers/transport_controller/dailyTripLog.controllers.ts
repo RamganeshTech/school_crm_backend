@@ -7,6 +7,7 @@ import { archiveData } from "../deleteArchieve_controller/deleteArchieve.control
 import { resolveDateRange, type DateRangeType } from "./trasnportUtils.js";
 import { Types } from "mongoose"
 import { BusModel } from "../../../models/New_Model/transport_model/bus.model.js";
+import { LocationLogModel } from "../../../models/New_Model/transport_model/locationLog.model.js";
 // import { RoleBasedRequest } from "../types/request.types"; // adjust path as needed
 // import { DailyTripLogModel } from "../models/dailyTripLog.model";
 // import { SchoolModel } from "../models/school.model"; // adjust path as needed
@@ -244,7 +245,7 @@ export const getAllDailyTripLogs = async (
         //     if (maxClosingOdometer) filter.closingOdometer.$lte = Number(maxClosingOdometer);
         // }
 
-         // kmRun range (also allow docs where kmRun is null/unset, e.g. GPS-tracked trips not yet closed)
+        // kmRun range (also allow docs where kmRun is null/unset, e.g. GPS-tracked trips not yet closed)
         if (minKmRun || maxKmRun) {
             const kmRunRange: Record<string, any> = {};
             if (minKmRun) kmRunRange.$gte = Number(minKmRun);
@@ -272,7 +273,7 @@ export const getAllDailyTripLogs = async (
             filter.$and = (filter.$and || []).concat([
                 { $or: [{ closingOdometer: closingRange }, { closingOdometer: null }] }
             ]);
-        }  
+        }
 
         // search: dailyLogNo + notes
         if (search) {
@@ -493,7 +494,7 @@ export const getDailyTripAnalytics = async (req: RoleBasedRequest, res: Response
         ]);
 
         // ---- 4. Data integrity: odometer mismatch (closing - opening != kmRun) ----
-       // ---- 4. Bus-wise Daily Trend (Multi-line chart) ----
+        // ---- 4. Bus-wise Daily Trend (Multi-line chart) ----
         const busDailyTrend = await DailyTripLogModel.aggregate([
             { $match: matchStage },
             {
@@ -648,6 +649,373 @@ export const getBusTripAnalyticsByBusId = async (req: RoleBasedRequest, res: Res
         });
     } catch (error: any) {
         console.error("getBusTripAnalyticsByBusId error:", error);
+        return res.status(500).json({ ok: false, message: "Internal server error" });
+    }
+};
+
+
+
+export const getBusKmComparisonChart = async (req: RoleBasedRequest, res: Response) => {
+    try {
+        const { busId } = req.params;
+
+        if (!busId) {
+            return res.status(400).json({ ok: false, message: "busId is required" });
+        }
+
+        const rangeType = (req.query.rangeType as DateRangeType) || "month";
+        const customStart = req.query.startDate as string | undefined;
+        const customEnd = req.query.endDate as string | undefined;
+
+        let startDate: Date, endDate: Date;
+        try {
+            ({ startDate, endDate } = resolveDateRange(rangeType, customStart, customEnd));
+        } catch (err: any) {
+            return res.status(400).json({ ok: false, message: err.message });
+        }
+
+        const matchStage = {
+            busId: new Types.ObjectId(busId),
+            date: { $gte: startDate, $lte: endDate },
+        };
+
+        const chartData = await DailyTripLogModel.aggregate([
+            { $match: matchStage },
+            {
+                $project: {
+                    date: 1,
+                    trackedKm: { $ifNull: ["$trackedKm", 0] },
+                    hasOdometerEntry: {
+                        $and: [
+                            { $ne: ["$openingOdometer", null] },
+                            { $ne: ["$closingOdometer", null] },
+                        ],
+                    },
+                    odometerKm: {
+                        $cond: [
+                            {
+                                $and: [
+                                    { $ne: ["$openingOdometer", null] },
+                                    { $ne: ["$closingOdometer", null] },
+                                ],
+                            },
+                            { $subtract: ["$closingOdometer", "$openingOdometer"] },
+                            0,
+                        ],
+                    },
+                },
+            },
+            {
+                $group: {
+                    _id: { $dateToString: { format: "%Y-%m-%d", date: "$date" } },
+                    trackedKm: { $sum: "$trackedKm" },
+                    odometerKm: { $sum: "$odometerKm" },
+                    odometerEntryCount: { $sum: { $cond: ["$hasOdometerEntry", 1, 0] } },
+                    logCount: { $sum: 1 },
+                },
+            },
+            { $sort: { _id: 1 } },
+            {
+                $project: {
+                    _id: 0,
+                    date: "$_id",
+                    trackedKm: { $round: ["$trackedKm", 1] },
+                    odometerKm: { $round: ["$odometerKm", 1] },
+                    hasManualEntry: { $gt: ["$odometerEntryCount", 0] },
+                    gapKm: {
+                        $round: [
+                            { $subtract: ["$trackedKm", "$odometerKm"] },
+                            1,
+                        ],
+                    },
+                    gapPct: {
+                        $cond: [
+                            { $gt: ["$odometerKm", 0] },
+                            {
+                                $round: [
+                                    {
+                                        $multiply: [
+                                            {
+                                                $divide: [
+                                                    { $subtract: ["$trackedKm", "$odometerKm"] },
+                                                    "$odometerKm",
+                                                ],
+                                            },
+                                            100,
+                                        ],
+                                    },
+                                    1,
+                                ],
+                            },
+                            null,
+                        ],
+                    },
+                },
+            },
+        ]);
+
+        const [summary] = await DailyTripLogModel.aggregate([
+            { $match: matchStage },
+            {
+                $group: {
+                    _id: null,
+                    totalTrackedKm: { $sum: { $ifNull: ["$trackedKm", 0] } },
+                    totalOdometerKm: {
+                        $sum: {
+                            $cond: [
+                                {
+                                    $and: [
+                                        { $ne: ["$openingOdometer", null] },
+                                        { $ne: ["$closingOdometer", null] },
+                                    ],
+                                },
+                                { $subtract: ["$closingOdometer", "$openingOdometer"] },
+                                0,
+                            ],
+                        },
+                    },
+                    daysWithManualEntry: {
+                        $sum: {
+                            $cond: [
+                                {
+                                    $and: [
+                                        { $ne: ["$openingOdometer", null] },
+                                        { $ne: ["$closingOdometer", null] },
+                                    ],
+                                },
+                                1,
+                                0,
+                            ],
+                        },
+                    },
+                    totalLogs: { $sum: 1 },
+                },
+            },
+        ]);
+
+        const bus = await BusModel.findById(busId).select("busNumber registrationNo");
+
+        const roundedSummary = summary
+            ? {
+                totalTrackedKm: Math.round(summary.totalTrackedKm * 10) / 10,
+                totalOdometerKm: Math.round(summary.totalOdometerKm * 10) / 10,
+                daysWithManualEntry: summary.daysWithManualEntry,
+                totalLogs: summary.totalLogs,
+            }
+            : {
+                totalTrackedKm: 0,
+                totalOdometerKm: 0,
+                daysWithManualEntry: 0,
+                totalLogs: 0,
+            };
+
+        return res.status(200).json({
+            ok: true,
+            data: {
+                bus,
+                range: { rangeType, startDate, endDate },
+                summary: roundedSummary,
+                chartData,
+            },
+        });
+    } catch (error: any) {
+        console.error("getBusKmComparisonChart error:", error);
+        return res.status(500).json({ ok: false, message: "Internal server error" });
+    }
+};
+
+
+
+type Point = { lat: number; lng: number };
+
+const EARTH_RADIUS_M = 6371000;
+
+function haversineMeters(a: Point, b: Point) {
+    const toRad = (d: number) => (d * Math.PI) / 180;
+    const dLat = toRad(b.lat - a.lat);
+    const dLng = toRad(b.lng - a.lng);
+    const lat1 = toRad(a.lat);
+    const lat2 = toRad(b.lat);
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
+    return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+// Resamples a raw path into `count` evenly-spaced points along its total length.
+// This is what lets two trips of the SAME route, but with different ping density
+// or slightly different stop durations, compare as identical.
+function resamplePath(points: Point[], count: number): Point[] {
+    if (points.length < 2) return points;
+
+    const segLens: number[] = [];
+    let total = 0;
+    for (let i = 0; i < points.length - 1; i++) {
+        const p1 = points[i];
+        const p2 = points[i + 1];
+        if (!p1 || !p2) continue;
+        const d = haversineMeters(p1, p2);
+        segLens.push(d);
+        total += d;
+    }
+
+    const first = points[0];
+    const last = points[points.length - 1];
+    if (!first || !last) return points;
+    if (total === 0) return [first];
+
+    const result: Point[] = [first];
+    for (let k = 1; k < count; k++) {
+        const target = (total * k) / count;
+        let covered = 0;
+        for (let i = 0; i < segLens.length; i++) {
+            const segLen = segLens[i];
+            if (segLen === undefined) continue;
+            if (covered + segLen >= target) {
+                const remain = target - covered;
+                const ratio = segLen === 0 ? 0 : remain / segLen;
+                const a = points[i];
+                const b = points[i + 1];
+                if (!a || !b) break;
+                result.push({
+                    lat: a.lat + (b.lat - a.lat) * ratio,
+                    lng: a.lng + (b.lng - a.lng) * ratio,
+                });
+                break;
+            }
+            covered += segLen;
+        }
+    }
+    result.push(last);
+    return result;
+}
+
+// Snaps a point to a coarse grid (metres) so two trips on the same road produce
+// an identical signature point despite a few metres of GPS drift.
+const METERS_PER_DEG_LAT = 111320;
+function snapPoint(p: Point, gridMeters: number): Point {
+    const latStep = gridMeters / METERS_PER_DEG_LAT;
+    const metersPerDegLng = METERS_PER_DEG_LAT * Math.cos((p.lat * Math.PI) / 180);
+    const lngStep = gridMeters / metersPerDegLng;
+    return {
+        lat: +(Math.round(p.lat / latStep) * latStep).toFixed(6),
+        lng: +(Math.round(p.lng / lngStep) * lngStep).toFixed(6),
+    };
+}
+
+function routeSignature(points: Point[], gridMeters: number): string {
+    return points.map((p) => {
+        const s = snapPoint(p, gridMeters);
+        return `${s.lat},${s.lng}`;
+    }).join("|");
+}
+
+export const getBusTravelledRoutes = async (req: RoleBasedRequest, res: Response) => {
+    try {
+        const { busId } = req.params;
+
+        if (!busId) {
+            return res.status(400).json({ ok: false, message: "busId is required" });
+        }
+
+        const rangeType = (req.query.rangeType as DateRangeType) || "month";
+        const customStart = req.query.startDate as string | undefined;
+        const customEnd = req.query.endDate as string | undefined;
+        // bigger = more forgiving when matching two trips as "the same route"
+        const gridMeters = req.query.gridMeters ? Number(req.query.gridMeters) : 25;
+
+        let startDate: Date, endDate: Date;
+        try {
+            ({ startDate, endDate } = resolveDateRange(rangeType, customStart, customEnd));
+        } catch (err: any) {
+            return res.status(400).json({ ok: false, message: err.message });
+        }
+
+        const trips = await DailyTripLogModel.find({
+            busId: new Types.ObjectId(busId),
+            date: { $gte: startDate, $lte: endDate },
+        }).select("_id date");
+
+        if (!trips.length) {
+            return res.status(200).json({
+                ok: true,
+                data: { range: { rangeType, startDate, endDate }, totalTrips: 0, paths: [] },
+            });
+        }
+
+        const tripIds = trips.map((t) => t._id);
+        const tripDateMap = new Map(trips.map((t) => [String(t._id), t.date]));
+
+        const pingsByTrip = await LocationLogModel.aggregate([
+            { $match: { tripId: { $in: tripIds }, usedForDistance: true } },
+            { $sort: { tripId: 1, timestamp: 1 } },
+            { $group: { _id: "$tripId", points: { $push: { lat: "$lat", lng: "$lng" } } } },
+        ]);
+
+        // ---- Group trips whose paths are effectively the same route ----
+        const groups = new Map<
+            string,
+            {
+                coordinates: [number, number][];
+                frequency: number;
+                tripIds: string[];
+                dates: (Date | undefined)[];
+            }
+        >();
+
+        const RESAMPLE_POINTS = 16;
+
+        for (const trip of pingsByTrip) {
+            const tripIdStr = String(trip._id);
+            const rawPoints: Point[] = trip.points;
+            if (rawPoints.length < 2) continue;
+
+            const resampled = resamplePath(rawPoints, RESAMPLE_POINTS);
+            const signature = routeSignature(resampled, gridMeters);
+
+            const existing = groups.get(signature);
+            if (existing) {
+                existing.frequency += 1;
+                existing.tripIds.push(tripIdStr);
+                existing.dates.push(tripDateMap.get(tripIdStr));
+            } else {
+                groups.set(signature, {
+                    // full-resolution raw path of the FIRST trip matched to this signature
+                    // is what we draw — the signature was only used to find the match
+                    coordinates: rawPoints.map((p) => [p.lat, p.lng]),
+                    frequency: 1,
+                    tripIds: [tripIdStr],
+                    dates: [tripDateMap.get(tripIdStr)],
+                });
+            }
+        }
+
+        const paths = Array.from(groups.values())
+            .sort((a, b) => b.frequency - a.frequency)
+            .map((g, i) => ({
+                routeId: `R${i + 1}`,
+                coordinates: g.coordinates,
+                startPoint: g.coordinates[0],
+                endPoint: g.coordinates[g.coordinates.length - 1],
+                frequency: g.frequency,
+                tripIds: g.tripIds,
+                lastTravelledAt:
+                    g.dates.filter(Boolean).sort((a: any, b: any) => b - a)[0] || null,
+            }));
+
+        const bus = await BusModel.findById(busId).select("busNumber registrationNo");
+
+        return res.status(200).json({
+            ok: true,
+            data: {
+                bus,
+                range: { rangeType, startDate, endDate },
+                gridMeters,
+                totalTrips: trips.length,
+                totalDistinctRoutes: paths.length,
+                paths,
+            },
+        });
+    } catch (error: any) {
+        console.error("getBusTravelledRoutes error:", error);
         return res.status(500).json({ ok: false, message: "Internal server error" });
     }
 };

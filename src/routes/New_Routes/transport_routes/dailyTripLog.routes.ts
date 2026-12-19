@@ -1,6 +1,6 @@
 import express from "express";
 import { multiRoleAuth } from "../../../middleware/multiRoleRequest.js";
-import { createDailyTripLog, deleteDailyTripLog, getAllDailyTripLogs, getBusTripAnalyticsByBusId, getDailyTripAnalytics, getDailyTripLogById, updateDailyTripLog } from "../../../controllers/New_Controllers/transport_controller/dailyTripLog.controllers.js";
+import { createDailyTripLog, deleteDailyTripLog, getAllDailyTripLogs, getBusKmComparisonChart, getBusTravelledRoutes, getBusTripAnalyticsByBusId, getDailyTripAnalytics, getDailyTripLogById, updateDailyTripLog } from "../../../controllers/New_Controllers/transport_controller/dailyTripLog.controllers.js";
 
 // upload.any() so every file (statutoryDocuments_0, statutoryDocuments_1, ...) lands in req.files as a flat array
 
@@ -42,9 +42,21 @@ dailyTripLogRoutes.get("/analytics/:schoolId",
     getDailyTripAnalytics);
 
 
+// not used int he website
 dailyTripLogRoutes.get("/analytics/bus/:busId",
     multiRoleAuth("correspondent", "administrator", "principal", "viceprincipal"),
     getBusTripAnalyticsByBusId
+);
+
+
+dailyTripLogRoutes.get("/analytics/bus/km-comparison/:busId",
+    multiRoleAuth("correspondent", "administrator", "principal", "viceprincipal"),
+    getBusKmComparisonChart
+);
+
+dailyTripLogRoutes.get("/analytics/bus/travelled-routes/:busId",
+    multiRoleAuth("correspondent", "administrator", "principal", "viceprincipal"),
+    getBusTravelledRoutes
 );
 
 export default dailyTripLogRoutes;

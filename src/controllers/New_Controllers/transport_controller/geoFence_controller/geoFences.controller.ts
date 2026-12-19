@@ -6,11 +6,11 @@ import GeoFenceModel from "../../../../models/New_Model/transport_model/geoFence
 import { createAuditLog } from "../../audit_controllers/audit.controllers.js";
 
 const DEFAULT_RADIUS_BY_TYPE: Record<string, number> = {
-    School:400,
-    Depot: 300,
+    School:250,
+    Depot: 250,
     Workshop: 200,
     "Fuel pump": 150,
-    "Approved halt (meal)": 50,
+    "Approved halt (meal)": 100,
      Home: 200,
 
 };
